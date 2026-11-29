@@ -1,4 +1,4 @@
-/* Deriv Analyzer · Charts (v5.12.0): full candlestick page (pinch zoom, drag pan, double-tap to live) with a bar-close countdown, with an optional ideas overlay
+/* Deriv Analyzer · Charts (v5.12.1): full candlestick page (pinch zoom anywhere incl. price axis, drag pan, axis drag = price scale, double-tap to live / auto-fit) with a bar-close countdown, with an optional ideas overlay
  * (auto S/R zones from shared/core.js, swing Fib 61.8/78.6, break-and-retest markers, idea card). */
 (() => {
   'use strict';
@@ -36,7 +36,7 @@
 .ch-bulb.on{color:var(--ap-gold,#fbbf24);border-color:var(--ap-gold,#fbbf24);background:rgba(251,191,36,.12)}
 .ch-tfs{display:flex;gap:5px;align-items:center;margin-bottom:8px}.ch-tfs button{height:28px;padding:0 9px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);color:var(--text2);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .ch-tfs button.on{background:var(--green-bg);border-color:var(--green);color:var(--green)}.ch-px{margin-left:auto;font-size:14px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
-.ch-wrap{position:relative;height:min(58vh,440px);background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden}.ch-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none}
+.ch-wrap{position:relative;height:min(58vh,440px);background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden}.ch-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.ch-wrap{touch-action:none}
 .ch-live{position:absolute;right:72px;bottom:28px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--bg3);color:var(--text);display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}.ch-live[hidden]{display:none}
 .ch-idea{margin-top:10px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .ch-idea .h{font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px}
@@ -165,10 +165,12 @@
     let lo = Infinity, hi = -Infinity; for (const c of cs) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
     const I = S.ideas && S.idea; if (I && I.fib) { [I.fib.r618, I.fib.r786].forEach(v => { if (v > lo - (hi - lo) * 0.3 && v < hi + (hi - lo) * 0.3) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); }
     const sp = (hi - lo) || 1; lo -= sp * 0.06; hi += sp * 0.06;
+    if (S.ys && S.ys !== 1) { const mid = (lo + hi) / 2, half = (hi - lo) / 2 * S.ys; lo = mid - half; hi = mid + half; } // price-axis scale
     const lead = 0, Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + lead + (i + 0.5) * step;
     // grid + axis
     x.strokeStyle = P.grid; x.lineWidth = 1; x.fillStyle = P.axis; x.textAlign = 'left';
     for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.fillText(fx(v), w - pad.r + 6, y + 3.5); }
+    x.save(); x.beginPath(); x.rect(0, pad.t - 2, w - pad.r, ph + 4); x.clip(); // keep candles inside the plot when the price scale is stretched
     // ideas: zones + fib
     if (I) {
       const band = Math.max(I.A * 0.15, (hi - lo) * 0.004);
@@ -189,6 +191,7 @@
       const y = upm ? Y(c.low) + 12 : Y(c.high) - 12; x.fillStyle = upm ? P.up : P.dn; x.beginPath();
       if (upm) { x.moveTo(cx, y - 6); x.lineTo(cx - 5, y + 3); x.lineTo(cx + 5, y + 3); } else { x.moveTo(cx, y + 6); x.lineTo(cx - 5, y - 3); x.lineTo(cx + 5, y - 3); }
       x.fill(); x.font = '700 9px system-ui, sans-serif'; x.textAlign = 'center'; if (m === I.br[I.br.length - 1]) x.fillText('B&R', Math.min(cx, w - pad.r - 12), upm ? y + 13 : y - 7); x.font = '600 10.5px system-ui, sans-serif'; x.textAlign = 'left'; }
+    x.restore();
     // last price tag
     const lc = S.c[S.c.length - 1].close, ly = Math.max(pad.t + 9, Math.min(pad.t + ph - 9, Y(lc))); x.strokeStyle = P.axis; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(pad.l, ly); x.lineTo(w - pad.r, ly); x.stroke(); x.setLineDash([]);
     x.fillStyle = P.tagBg; const tw = pad.r - 4; x.beginPath(); x.roundRect ? x.roundRect(w - pad.r + 2, ly - 9, tw, 18, 5) : x.rect(w - pad.r + 2, ly - 9, tw, 18); x.fill();
@@ -204,29 +207,34 @@
   const G = { p: null };
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   function zoomAt(nbw, cx) { // keep the candle under cx fixed
-    const r = cv.getBoundingClientRect(), pw = r.width - 72, fromR = (pw - (cx - r.left - 8)) / S.bw; // candles between cx and right edge
+    const r = cv.getBoundingClientRect(), pw = r.width - 72, fromR = Math.max(0, (pw - (cx - r.left - 8)) / S.bw); // candles between cx and right edge
     const nb = clampBw(nbw); S.offR = Math.max(0, (S.offR || 0) + fromR - fromR * S.bw / nb); if ((S.offR || 0) < 0.5) S.offR = 0; S.bw = nb; draw(); }
+  S.ys = 1;
+  const onAxis = X => { const r = cv.getBoundingClientRect(); return X - r.left > r.width - 64; };
   cv.addEventListener('touchstart', e => {
     const t = e.touches;
-    if (t.length === 2) G.p = { mode: 'pinch', d: dist(t), bw: S.bw, cx: (t[0].clientX + t[1].clientX) / 2, offR: S.offR || 0 };
+    if (t.length === 2) G.p = { mode: 'pinch', d: dist(t), bw: S.bw, cx: (t[0].clientX + t[1].clientX) / 2, offR: S.offR || 0 }; // also on the price axis
+    else if (t.length === 1 && onAxis(t[0].clientX)) G.p = { mode: 'yscale', y: t[0].clientY, ys: S.ys, moved: 0, t0: Date.now(), axis: 1 };
     else if (t.length === 1) G.p = { mode: 'pan', x: t[0].clientX, offR: S.offR || 0, moved: 0, t0: Date.now() };
     e.preventDefault();
   }, { passive: false });
   cv.addEventListener('touchmove', e => { const t = e.touches; if (!G.p) return; e.preventDefault();
     if (G.p.mode === 'pinch' && t.length === 2) { S.offR = G.p.offR; S.bw = G.p.bw; zoomAt(G.p.bw * dist(t) / G.p.d, G.p.cx); }
+    else if (G.p.mode === 'yscale' && t.length === 1) { const dy = t[0].clientY - G.p.y; G.p.moved = Math.max(G.p.moved, Math.abs(dy)); S.ys = Math.max(0.15, Math.min(8, G.p.ys * Math.exp(dy / 160))); draw(); }
     else if (G.p.mode === 'pan' && t.length === 1) { const dx = t[0].clientX - G.p.x; G.p.moved = Math.max(G.p.moved, Math.abs(dx)); S.offR = Math.max(0, G.p.offR + dx / S.bw); draw(); }
   }, { passive: false });
   let lastTap = 0;
   cv.addEventListener('touchend', e => { const p = G.p; if (e.touches.length) { if (e.touches.length === 1) G.p = { mode: 'pan', x: e.touches[0].clientX, offR: S.offR || 0, moved: 9, t0: 0 }; return; }
     G.p = null; localStorage.setItem('an.charts.bw', String(Math.round(S.bw * 10) / 10));
-    if (p && p.mode === 'pan' && p.moved < 6 && Date.now() - p.t0 < 300) { const now = Date.now(); if (now - lastTap < 320) { toLive(); lastTap = 0; } else lastTap = now; }
+    if (p && (p.mode === 'pan' || p.mode === 'yscale') && p.moved < 6 && Date.now() - p.t0 < 300) { const now = Date.now(); if (now - lastTap < 320) { if (p.axis) { S.ys = 1; draw(); } else toLive(); lastTap = 0; } else lastTap = now; }
     if ((S.offR || 0) < 0.5) S.offR = 0; draw(); });
   cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) zoomAt(S.bw * (e.deltaY < 0 ? 1.12 : 0.89), e.clientX); else { S.offR = Math.max(0, (S.offR || 0) - e.deltaX / S.bw); draw(); } }, { passive: false });
-  let md = null; cv.addEventListener('mousedown', e => { md = { x: e.clientX, offR: S.offR || 0 }; });
-  window.addEventListener('mousemove', e => { if (!md) return; S.offR = Math.max(0, md.offR + (e.clientX - md.x) / S.bw); draw(); });
+  let md = null; cv.addEventListener('mousedown', e => { md = { x: e.clientX, y: e.clientY, offR: S.offR || 0, ys: S.ys, axis: onAxis(e.clientX) }; });
+  window.addEventListener('mousemove', e => { if (!md) return; if (md.axis) S.ys = Math.max(0.15, Math.min(8, md.ys * Math.exp((e.clientY - md.y) / 160))); else S.offR = Math.max(0, md.offR + (e.clientX - md.x) / S.bw); draw(); });
   window.addEventListener('mouseup', () => { md = null; });
-  cv.addEventListener('dblclick', () => toLive());
-  function toLive() { S.offR = 0; draw(); }
+  cv.addEventListener('dblclick', e => { if (onAxis(e.clientX)) { S.ys = 1; draw(); } else toLive(); });
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => wrap.addEventListener(n, e => e.preventDefault(), { passive: false })); // iOS: never zoom the page
+  function toLive() { S.offR = 0; S.ys = 1; draw(); }
   $('chLive').addEventListener('click', toLive);
   window.addEventListener('resize', draw);
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });

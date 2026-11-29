@@ -1,4 +1,4 @@
-/* Deriv Analyzer · manual Trade (v5.12.0): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
+/* Deriv Analyzer · manual Trade (v5.12.1): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
  * Same account as the wallet pill (Demo, Sim on Demo, or Real only after the user switches the pill to Real).
  * Demo sockets go through the Sim hook in shell.js: stakes the sim can't cover are blocked, settled P/L is recorded. */
 (() => {
@@ -87,13 +87,13 @@
   const st = document.createElement('style');
   st.textContent = `
 #viewTrade .page-title{color:var(--text)!important}
-#viewTrade .tr-card.tr-chart{padding:0;overflow:hidden}.tr-cw{height:150px;position:relative}.tr-cw canvas{width:100%;height:100%;display:block}
+#viewTrade .tr-card.tr-chart{padding:0;overflow:hidden}.tr-cw{height:150px;position:relative}.tr-cw canvas{width:100%;height:100%;display:block;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tr-an{background:var(--bg3);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:-2px 0 10px}
 .tr-anh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .tr-n{display:flex;gap:4px}.tr-n button{height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text2);font:700 11px inherit;font-family:inherit}.tr-n button.on{border-color:var(--green);color:var(--green);background:var(--green-bg)}
 .tr-split{display:flex;justify-content:space-between;font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;margin-bottom:4px}.tr-split .u{color:var(--green)}.tr-split .d{color:var(--red)}.tr-split small{font-weight:600;color:var(--muted);margin-left:3px}
 .tr-bar{display:flex;height:6px;border-radius:99px;overflow:hidden;background:var(--line)}.tr-bar i{display:block;background:var(--green)}.tr-bar b{display:block;flex:1;background:var(--red)}
-.tr-dots{display:flex;gap:3px;margin-top:7px;flex-wrap:nowrap;overflow:hidden}.tr-dots i{flex:none;width:12px;height:12px;border-radius:50%;font:800 7.5px/12px inherit;font-family:inherit;font-style:normal;text-align:center;color:#fff}.tr-dots .u{background:var(--green)}.tr-dots .d{background:var(--red)}.tr-dots .z{background:var(--muted)}
+.tr-dots{display:flex;justify-content:space-between;align-items:center;gap:2px;margin-top:8px;flex-wrap:nowrap;overflow:hidden;height:12px}.tr-dots i{flex:0 0 12px;width:12px;height:12px;border-radius:50%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-family:inherit;font-size:7px;font-weight:800;line-height:12px;font-style:normal;letter-spacing:0;color:#fff;overflow:visible;-webkit-font-smoothing:antialiased;padding:0;margin:0}.tr-dots .u{background:var(--green)}.tr-dots .d{background:var(--red)}.tr-dots .z{background:var(--muted);opacity:.6}
 .tr-dg{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;align-items:end;height:58px}.tr-dg div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-variant-numeric:tabular-nums}
 .tr-dg span{width:100%;border-radius:4px 4px 2px 2px;background:var(--line2,var(--line));min-height:2px}.tr-dg em{font-style:normal;font-size:9px;color:var(--muted);margin-top:2px}.tr-dg b{font-size:11px;color:var(--text2)}
 .tr-dg .sel span{background:var(--ap-gold,#fbbf24)}.tr-dg .sel b{color:var(--ap-gold,#d97706)}.tr-dg .hi span{background:var(--green)}.tr-dg .lo span{background:var(--red)}.tr-dg .ov span{opacity:.55}
@@ -301,7 +301,7 @@
     const cv = $('trChart'), wr = cv.parentNode, dpr = window.devicePixelRatio || 1, w = wr.clientWidth, h = wr.clientHeight; if (!w || !h) return;
     cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
     const L = document.body.classList.contains('theme-light'), P = L ? { grid: '#e2e8f0', axis: '#64748b', line: '#0f172a', up: '#0f9f6e', dn: '#e11d48', tag: '#0f172a', tagT: '#fff', fill: '15,23,42' } : { grid: '#1e2a3d', axis: '#6b7c93', line: '#f4f7fb', up: '#2ee59d', dn: '#ff5c6c', tag: '#f4f7fb', tagT: '#0b1220', fill: '244,247,251' };
-    const pts = TK.q.slice(-Math.max(S.n, 50)); x.font = '600 10px system-ui, sans-serif';
+    const pts = TK.q.slice(-(TK.vt || Math.max(S.n, 50))); x.font = '600 10px system-ui, sans-serif';
     if (pts.length < 2) { x.fillStyle = P.axis; x.fillText('Waiting for ticks…', 10, 20); return; }
     const pad = { l: 8, r: 62, t: 10, b: 10 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
     let lo = Infinity, hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p.q); hi = Math.max(hi, p.q); } const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
@@ -328,10 +328,10 @@
     if (t === 'rf' || t === 'hl') {
       const u = mv.filter(v => v > 0).length, d = mv.filter(v => v < 0).length;
       el.innerHTML = split(u, d, t === 'rf' ? 'Rise' : 'Up', t === 'rf' ? 'Fall' : 'Down', pct(u, u + d), u + d ? 100 - pct(u, u + d) : 0)
-        + `<div class="tr-dots">${mv.slice(-24).map(v => `<i class="${v > 0 ? 'u' : v < 0 ? 'd' : 'z'}"></i>`).join('')}</div>`;
+        + `<div class="tr-dots">${mv.slice(-20).map(v => `<i class="${v > 0 ? 'u' : v < 0 ? 'd' : 'z'}"></i>`).join('')}</div>`;
     } else if (t === 'eo') {
       const e = ds.filter(v => v % 2 === 0).length, o = n - e;
-      el.innerHTML = split(e, o, 'Even', 'Odd', pct(e, n), 100 - pct(e, n)) + `<div class="tr-dots">${ds.slice(-24).map(v => `<i class="${v % 2 ? 'd' : 'u'}">${v % 2 ? 'O' : 'E'}</i>`).join('')}</div>`;
+      el.innerHTML = split(e, o, 'Even', 'Odd', pct(e, n), 100 - pct(e, n)) + `<div class="tr-dots">${ds.slice(-20).map(v => `<i class="${v % 2 ? 'd' : 'u'}">${v % 2 ? 'O' : 'E'}</i>`).join('')}</div>`;
     } else if (t === 'ou' || t === 'md') {
       const f = Array(10).fill(0); ds.forEach(v => f[v]++); const mx = Math.max(...f), mn = Math.min(...f), sel = S.digit;
       const bars = `<div class="tr-dg">${f.map((c, d) => { const cls = d === sel ? 'sel' : t === 'md' && c === mx ? 'hi' : t === 'md' && c === mn ? 'lo' : t === 'ou' && d === sel ? 'sel' : '';
@@ -342,17 +342,26 @@
       const chg = q[q.length - 1].q - q[0].q, up = mv.filter(v => v > 0).length, abs = q.slice(1).reduce((s0, p, i) => s0 + Math.abs(p.q - q[i].q), 0) / n;
       const eff = abs ? Math.abs(chg) / (abs * n) : 0, trend = eff < 0.15 ? 'Choppy' : chg > 0 ? 'Up' : 'Down';
       el.innerHTML = `<div class="tr-ms"><div>Trend<b class="${trend === 'Up' ? 'u' : trend === 'Down' ? 'd' : ''}">${trend}</b></div><div>Change<b class="${chg >= 0 ? 'u' : 'd'}">${chg >= 0 ? '+' : ''}${(chg / q[0].q * 100).toFixed(3)}%</b></div><div>Avg move<b>${abs.toFixed(TK.pip)}</b></div></div>`
-        + `<div class="tr-dots">${mv.slice(-24).map(v => `<i class="${v > 0 ? 'u' : v < 0 ? 'd' : 'z'}"></i>`).join('')}</div>`;
+        + `<div class="tr-dots">${mv.slice(-20).map(v => `<i class="${v > 0 ? 'u' : v < 0 ? 'd' : 'z'}"></i>`).join('')}</div>`;
     }
   }
   $('trN').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.n = +b.dataset.n; localStorage.setItem('an.trade.n', S.n); paintAll(); });
+  { // mini chart: pinch (plot or price axis) = fewer/more ticks; double-tap = reset
+    const cv = $('trChart'), dd = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); let pz = null, lt = 0;
+    cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { pz = { d: dd(e.touches), vt: TK.vt || Math.max(S.n, 50) }; e.preventDefault(); } }, { passive: false });
+    cv.addEventListener('touchmove', e => { if (pz && e.touches.length === 2) { e.preventDefault(); TK.vt = Math.round(Math.max(15, Math.min(400, pz.vt * pz.d / dd(e.touches)))); paintAll(); } }, { passive: false });
+    cv.addEventListener('touchend', e => { if (pz) { if (!e.touches.length) pz = null; return; } if (e.changedTouches.length === 1 && !e.touches.length) { const n = Date.now(); if (n - lt < 320) { TK.vt = 0; paintAll(); lt = 0; } else lt = n; } });
+    cv.addEventListener('dblclick', () => { TK.vt = 0; paintAll(); });
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => cv.parentNode.addEventListener(n, e => e.preventDefault(), { passive: false }));
+  }
   window.addEventListener('resize', paintAll);
   new MutationObserver(paintAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   renderHist(); sync();
-  const VER = '5.12.0', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.1', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } }; // only ever raise it
-  setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
+  setV(); [1500, 5000, 10000, 15000].forEach(t => setTimeout(setV, t));
+  try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }
   window.AnalyzerTrade = { show: showTrade, state: S };
-  // Charts page (v5.12.0) — see charts.js
-  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=3'; document.body.appendChild(c); }
+  // Charts page (v5.12.1) — see charts.js
+  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=4'; document.body.appendChild(c); }
 })();

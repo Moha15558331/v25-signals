@@ -22,6 +22,9 @@
   document.addEventListener('visibilitychange', recheck); window.addEventListener('pageshow', recheck); window.addEventListener('focus', recheck);
   window.addEventListener('storage', e => { if (e.key === KEY && window.ATSApp) window.ATSApp.setTheme(pref()); });
   setInterval(recheck, 2000);
+  // came here to sign in for the Analyzer: go back once signed in
+  if (!inShell) { const back = setInterval(() => { let k = '', f = ''; try { k = localStorage.getItem('ats.server.key') || ''; f = sessionStorage.getItem('gate.back') || ''; } catch (e) { }
+    if (!f) return clearInterval(back); if (k) { clearInterval(back); try { sessionStorage.removeItem('gate.back'); } catch (e) { } location.replace('./index.html'); } }, 800); }
   if (!inShell) return;
   let lastPref = pref();
   new MutationObserver(() => { const p = pref(); if (p !== lastPref) { lastPref = p; up({ type: 'ats:theme', pref: p }); } }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });

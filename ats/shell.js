@@ -1,5 +1,7 @@
 /* Deriv Analyzer app shell (v4.19): ☰ → "Deriv ATS" opens the full ATS inside the same app
  * (kept alive in a layer, so Analyzer bots and ATS keep running while you switch). */
+// Sign-in gate: normally added by the service worker before any Analyzer code; first visit (no worker yet) loads it here.
+if (!window.__atsGate) { const g = document.createElement('script'); g.src = './gate.js?v=1'; document.head.appendChild(g); }
 (() => {
   const $ = id => document.getElementById(id);
   const menu = $('appMenu'); if (!menu) return;

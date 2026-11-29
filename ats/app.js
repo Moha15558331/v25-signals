@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.13';
+const APP_VER = '4.24.14';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.13';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=53', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=54', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -615,11 +615,16 @@ function mt5SettingsHtml(st) {
 function renderSettings() { const st = R.st, el = $('setBody');
   if (!st) { if (setSig !== 'none') { setSig = 'none'; if (gForm) { gForm.destroy(); gForm = null; } el.innerHTML = '<div class="card"><p class="muted">Connect your server first.</p></div>'; } return; }
   const real = st.real, rl = isReal(st), pref = themePref(), anyOn = allBots(st).some(x => x.on);
-  const sig = [rl, capOn(real), anyOn, pref, st.me && st.me.role, st.me && st.me.flags && st.me.flags.demo, st.me && st.me.flags && st.me.flags.real, st.me && st.me.flags && st.me.flags.mt5, st.mt5c && st.mt5c.full, st.mt5c && st.mt5c.configured].join('|');
+  const sim = st.sim || {}; const sig = [rl, capOn(real), anyOn, pref, !!sim.on, +sim.start || 0, st.me && st.me.role, st.me && st.me.flags && st.me.flags.demo, st.me && st.me.flags && st.me.flags.real, st.me && st.me.flags && st.me.flags.mt5, st.mt5c && st.mt5c.full, st.mt5c && st.mt5c.configured].join('|');
   if (sig !== setSig) { setSig = sig; if (gForm) { gForm.destroy(); gForm = null; }
     el.innerHTML = `
     <section class="card"><div class="card-h"><h3>Bots</h3></div>${BOTS.map(b => `<button type="button" class="row link-row" data-bot="${b.id}"><div class="l"><b>${esc(b.name)}</b><small data-sub="${b.id}"></small></div>${I.chev}</button>`).join('')}<button type="button" class="row link-row" data-go2="mt5"><div class="l"><b>MT5</b><small>Expert advisor</small></div>${I.chev}</button></section>
     <section class="card"><div class="card-h"><h3>Account</h3></div><div class="row"><div class="l"><b>${rl ? 'Real account' : 'Demo account'}</b><small id="setAcct"></small></div><button type="button" class="link" id="openAcct">Switch</button></div></section>
+    ${rl ? '' : `<section class="card"><div class="card-h"><h3>Sim balance</h3></div>
+      <div class="row"><div class="l"><b>Sim balance</b></div><label class="switch"><input type="checkbox" id="simOn"${sim.on ? ' checked' : ''}><span></span></label></div>
+      ${sim.on ? `<div class="row"><div class="l"><b>Start</b></div><div class="seg" id="simAmt">${[10, 50].map(v => `<button type="button" data-sim="${v}" class="${+sim.start === v ? 'on' : ''}">$${v}</button>`).join('')}<button type="button" data-sim="custom" class="${+sim.start !== 10 && +sim.start !== 50 ? 'on' : ''}">Custom</button></div></div>
+      ${+sim.start !== 10 && +sim.start !== 50 ? `<div class="row"><div class="l"><b>Amount</b></div><span class="inp"><i>$</i><input type="text" inputmode="decimal" id="simIn" value="${esc(sim.start)}"></span></div>` : ''}
+      <div class="row"><div class="l"><b>Reset sim</b></div><button type="button" class="link" id="simReset">Reset</button></div>` : ''}</section>`}
     <section class="card"><div class="card-h"><h3>Real money</h3></div>
       <div class="row"><div class="l"><b>Lifetime loss cap</b><small id="capTxt"></small></div><label class="switch"><input type="checkbox" id="capOn"${capOn(real) ? ' checked' : ''}><span></span></label></div>
       ${capOn(real) ? `<div class="row"><div class="l"><b>Cap amount</b></div><span class="inp"><i>$</i><input type="text" inputmode="decimal" id="capIn" value="${esc(real.lifetime_cap)}"></span></div>` : ''}</section>
@@ -652,6 +657,13 @@ function renderSettings() { const st = R.st, el = $('setBody');
     el.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => setTheme(b.dataset.t));
     q('openAcct').onclick = openAccount;
     if (q('resetDemo')) q('resetDemo').onclick = resetDemo; if (q('resetTodaySet')) q('resetTodaySet').onclick = resetToday; if (q('clearHist')) q('clearHist').onclick = clearHistory;
+    if (q('simOn')) q('simOn').onchange = async () => { try { await R.simSet({ on: q('simOn').checked, start: q('simOn').checked ? (sim.start || 10) : sim.start }); toast({ level: 'info', title: q('simOn').checked ? 'Sim balance on' : 'Sim balance off' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
+    if (q('simAmt')) q('simAmt').querySelectorAll('button').forEach(b => b.onclick = async () => {
+      if (b.dataset.sim === 'custom') { try { await R.simSet({ on: true, start: (+sim.start === 10 || +sim.start === 50 || !+sim.start) ? 25 : +sim.start }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); return; }
+      try { await R.simSet({ on: true, start: +b.dataset.sim }); } catch (e) { errToast(e); } setSig = ''; renderSettings();
+    });
+    if (q('simIn')) q('simIn').onchange = async () => { const v = +String(q('simIn').value).replace(',', '.'); if (!(v >= 0.35 && v <= 10000)) { setSig = ''; renderSettings(); return; } try { await R.simSet({ on: true, start: v }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
+    if (q('simReset')) q('simReset').onclick = async () => { if (!(await ask({ title: 'Reset sim?', text: 'The sim balance goes back to the start amount. The Deriv demo is not changed.', ok: 'Reset' }))) return; try { await R.simReset(); toast({ level: 'info', title: 'Sim reset' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
     q('capOn').onchange = async () => { try { await R.realCap(q('capOn').checked ? 10 : 0, false); toast({ level: 'info', title: q('capOn').checked ? 'Lifetime cap on' : 'Lifetime cap off' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
     if (q('capIn')) q('capIn').onchange = async () => { const v = +String(q('capIn').value).replace(',', '.'); if (!(v >= 1)) { setSig = ''; renderSettings(); return; } const up = v > +real.lifetime_cap;
       if (up && !(await ask({ title: 'Raise the lifetime cap?', text: `Allow up to ${money(v)} of total real losses.`, ok: 'Raise' }))) { setSig = ''; renderSettings(); return; }

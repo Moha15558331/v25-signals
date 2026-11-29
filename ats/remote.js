@@ -72,6 +72,8 @@ const R = {
   realOn() { return this.act('POST', '/api/real', { enable: true, confirm: true, key: get(LS.key) }); },
   realOff() { return this.act('POST', '/api/real', { enable: false }); },
   realCap(cap, confirm) { return this.act('POST', '/api/real', { lifetime_cap: cap, confirm: confirm ? true : undefined }); },
+  simSet(body) { return this.act('POST', '/api/sim', body); },
+  simReset() { return this.act('POST', '/api/sim/reset'); },
   resetDemo() { return this.act('POST', '/api/demo/reset'); },
   resetToday() { return this.act('POST', '/api/day/reset'); },
   clearHistory() { return this.act('POST', '/api/history/clear'); },

@@ -1,4 +1,4 @@
-/* Deriv Analyzer · manual Trade (v5.11.0): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
+/* Deriv Analyzer · manual Trade (v5.12.0): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
  * Same account as the wallet pill (Demo, Sim on Demo, or Real only after the user switches the pill to Real).
  * Demo sockets go through the Sim hook in shell.js: stakes the sim can't cover are blocked, settled P/L is recorded. */
 (() => {
@@ -67,9 +67,11 @@
   const view = document.createElement('div'); view.className = 'view'; view.id = 'viewTrade'; view.hidden = true;
   view.innerHTML = `
     <div class="page-head"><button type="button" class="menu-btn" id="menuBtnTrade" aria-label="Open menu">☰</button><h1 class="page-title"><span>Deriv</span> Trade</h1></div>
+    <div class="tr-card tr-chart"><div class="tr-cw"><canvas id="trChart"></canvas></div></div>
     <div class="tr-card">
       <div class="tr-mkt"><select id="trSym" aria-label="Market"></select><div class="tr-spot"><b id="trSpot">—</b></div></div>
       <div class="tr-types" id="trTypes">${Object.keys(TYPES).map(k => `<button type="button" data-t="${k}">${TYPES[k].name}</button>`).join('')}</div>
+      <div class="tr-an"><div class="tr-anh"><span id="trAnT">Last 50 ticks</span><div class="tr-n" id="trN"><button type="button" data-n="25">25</button><button type="button" data-n="50">50</button><button type="button" data-n="100">100</button></div></div><div id="trAn"></div></div>
       <div class="tr-sec"><label>Stake</label><div class="tr-chips" id="trStakeChips"></div><span class="tr-inp"><i>$</i><input id="trStake" type="text" inputmode="decimal" value="1" aria-label="Stake"></span></div>
       <div class="tr-sec" id="trDurSec"><label>Duration</label><div class="tr-dur"><input id="trDur" type="number" inputmode="numeric" value="5" min="1" aria-label="Duration"><div class="tr-seg" id="trUnit"></div></div></div>
       <div class="tr-sec" id="trBarSec"><label>Barrier</label><span class="tr-inp"><input id="trBar" type="text" inputmode="decimal" value="+0.10" aria-label="Barrier offset"></span></div>
@@ -80,11 +82,28 @@
       <div class="tr-msg" id="trMsg"></div>
     </div>
     <div id="trOpen"></div>
-    <div class="tr-card tr-hist"><div class="tr-h">Recent</div><div id="trHist"></div></div>`;
+    <div class="tr-card tr-hist"><div class="tr-hh"><span class="tr-h">Recent</span><button type="button" class="tr-clr" id="trClr">Clear</button></div><div class="tr-hl" id="trHist"></div></div>`;
   anchor.parentNode.insertBefore(view, anchor.nextSibling);
   const st = document.createElement('style');
   st.textContent = `
-#viewTrade .page-title{color:var(--text)!important}#viewTrade .page-title span{color:#ff3b5c}
+#viewTrade .page-title{color:var(--text)!important}
+#viewTrade .tr-card.tr-chart{padding:0;overflow:hidden}.tr-cw{height:150px;position:relative}.tr-cw canvas{width:100%;height:100%;display:block}
+.tr-an{background:var(--bg3);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:-2px 0 10px}
+.tr-anh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.tr-n{display:flex;gap:4px}.tr-n button{height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text2);font:700 11px inherit;font-family:inherit}.tr-n button.on{border-color:var(--green);color:var(--green);background:var(--green-bg)}
+.tr-split{display:flex;justify-content:space-between;font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;margin-bottom:4px}.tr-split .u{color:var(--green)}.tr-split .d{color:var(--red)}.tr-split small{font-weight:600;color:var(--muted);margin-left:3px}
+.tr-bar{display:flex;height:6px;border-radius:99px;overflow:hidden;background:var(--line)}.tr-bar i{display:block;background:var(--green)}.tr-bar b{display:block;flex:1;background:var(--red)}
+.tr-dots{display:flex;gap:3px;margin-top:7px;flex-wrap:nowrap;overflow:hidden}.tr-dots i{flex:none;width:12px;height:12px;border-radius:50%;font:800 7.5px/12px inherit;font-family:inherit;font-style:normal;text-align:center;color:#fff}.tr-dots .u{background:var(--green)}.tr-dots .d{background:var(--red)}.tr-dots .z{background:var(--muted)}
+.tr-dg{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;align-items:end;height:58px}.tr-dg div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-variant-numeric:tabular-nums}
+.tr-dg span{width:100%;border-radius:4px 4px 2px 2px;background:var(--line2,var(--line));min-height:2px}.tr-dg em{font-style:normal;font-size:9px;color:var(--muted);margin-top:2px}.tr-dg b{font-size:11px;color:var(--text2)}
+.tr-dg .sel span{background:var(--ap-gold,#fbbf24)}.tr-dg .sel b{color:var(--ap-gold,#d97706)}.tr-dg .hi span{background:var(--green)}.tr-dg .lo span{background:var(--red)}.tr-dg .ov span{opacity:.55}
+.tr-ms{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tr-ms div{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}.tr-ms b{display:block;font-size:13px;color:var(--text);letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums;margin-top:2px}.tr-ms .u{color:var(--green)}.tr-ms .d{color:var(--red)}
+.tr-hh{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.tr-hh .tr-h{margin:0}
+.tr-clr{height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg3);color:var(--muted);font:700 11px inherit;font-family:inherit}.tr-clr.sure{border-color:var(--red);color:var(--red)}
+.tr-hl{max-height:232px;overflow-y:auto;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin-right:-4px;padding-right:4px}
+.tr-hr{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.tr-hr:first-child{border-top:0}
+.tr-hr .tm{font-size:11px;color:var(--muted)}.tr-hr .ct{font-size:12.5px;color:var(--text);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tr-hr .ct small{font-weight:500;color:var(--muted)}
+.tr-hr .pl{font-size:13px;font-weight:800;text-align:right}.tr-hr .sub{grid-column:2;font-size:11px;color:var(--muted)}.tr-hr .rs{font-size:11px;font-weight:700;text-align:right}.up{color:var(--green)}.dn{color:var(--red)}#viewTrade .page-title span{color:#ff3b5c}
 #viewTrade .tr-card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
 #viewTrade label,#viewTrade .tr-h{display:block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
 .tr-mkt{display:flex;align-items:center;gap:10px;margin-bottom:10px}.tr-mkt select{flex:1;min-width:0;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg3);color:var(--text);font:600 13.5px inherit;font-family:inherit;padding:0 8px}
@@ -121,7 +140,7 @@
     try { if (window.DerivShell) window.DerivShell.closeATS(); } catch (e) { }
     prevShow('viewTrade'); view.hidden = false; view.classList.add('active');
     menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
-    S.visible = true; sync(); refresh(true);
+    S.visible = true; sync(); refresh(true); tickOpen();
   }
   window.showView = function (id) { if (id === 'viewTrade') return showTrade(); view.hidden = true; view.classList.remove('active'); item.classList.remove('active'); S.visible = false; return prevShow.apply(this, arguments); };
   item.addEventListener('click', () => window.showView('viewTrade'));
@@ -143,7 +162,7 @@
     document.querySelectorAll('#trDigits button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.digit));
     if (T0.mult) { const ms = S.mults[S.sym] || []; if (ms.length && ms.indexOf(S.mult) < 0) S.mult = ms[0]; $('trMults').innerHTML = ms.map(x => `<button type="button" data-m="${x}" class="${x === S.mult ? 'on' : ''}">×${x}</button>`).join('') || '<span class="tr-empty">…</span>'; }
     document.querySelectorAll('#trBuy .tr-b').forEach((b, i) => { b.querySelector('b').textContent = T0.sides[i][1]; });
-    renderProps();
+    renderProps(); try { paintAll(); } catch (_) { }
   }
   const clampDur = () => { const r = TYPES[S.type].units && TYPES[S.type].units[S.unit]; if (r) S.dur = Math.min(r[1], Math.max(r[0], Math.round(+S.dur || r[0]))); };
   $('trTypes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.type = b.dataset.t; const T0 = TYPES[S.type]; if (T0.def) { S.dur = T0.def[0]; S.unit = T0.def[1]; } if (T0.digit != null && S.type === 'ou' && (S.digit < 1 || S.digit > 8)) S.digit = 5; S.props = {}; sync(); try { b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (_) { } refresh(true); });
@@ -155,7 +174,7 @@
   $('trDigits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.digit = +b.dataset.d; sync(); refresh(true); });
   $('trMults').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.mult = +b.dataset.m; sync(); refresh(true); });
   ['trTP', 'trSL'].forEach(id => $(id).addEventListener('change', e => { const v = +String(e.target.value).replace(',', '.'); e.target.value = v > 0 ? r2(v) : ''; S[id === 'trTP' ? 'tp' : 'sl'] = v > 0 ? r2(v) : ''; refresh(true); }));
-  symSel.addEventListener('change', () => { S.sym = symSel.value; S.props = {}; refresh(true); });
+  symSel.addEventListener('change', () => { S.sym = symSel.value; S.props = {}; refresh(true); tickOpen(); });
 
   /* ---------- proposals ---------- */
   function req(i) {
@@ -198,7 +217,7 @@
   }
   setInterval(() => { if (S.visible && !S.busy && !document.hidden) propose(); sync0(); }, 4000);
   let lastMode = pillMode(); function sync0() { const m = pillMode(); if (m !== lastMode) { lastMode = m; S.props = {}; sync(); if (S.visible) refresh(true); } }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) refresh(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { refresh(true); tickOpen(); } });
 
   /* ---------- buy / open contracts / sell ---------- */
   $('trBuy').addEventListener('click', async e => {
@@ -228,7 +247,7 @@
     const stt = String(p.status || '').toLowerCase();
     c.status = stt;
     if (p.is_sold || stt === 'won' || stt === 'lost' || stt === 'sold') {
-      if (!c.done) { c.done = true; if (c.sub) send({ forget: c.sub }).catch(() => { }); addHist({ t: Date.now(), name: c.name, sym: c.symName, stake: c.stake, pl: r2(c.pl), mode: c.mode });
+      if (!c.done) { c.done = true; if (c.sub) send({ forget: c.sub }).catch(() => { }); addHist({ t: Date.now(), name: c.name, kind: TYPES[c.type] ? TYPES[c.type].name : '', sym: c.symName, stake: c.stake, pl: r2(c.pl), res: c.status === 'sold' ? 'Sold' : c.pl >= 0 ? 'Won' : 'Lost', mode: c.mode });
         setTimeout(() => { delete S.open[c.id]; renderOpen(); }, 4000); }
     }
     renderOpen();
@@ -248,16 +267,92 @@
   /* ---------- history (this device) ---------- */
   const HK = 'an.trade.hist.v1';
   const hist = () => { try { return JSON.parse(localStorage.getItem(HK) || '[]'); } catch (e) { return []; } };
-  function addHist(h) { const l = hist(); l.unshift(h); try { localStorage.setItem(HK, JSON.stringify(l.slice(0, 30))); } catch (e) { } renderHist(); }
+  function addHist(h) { const l = hist(); l.unshift(h); try { localStorage.setItem(HK, JSON.stringify(l.slice(0, 100))); } catch (e) { } renderHist(); }
+  const hm = t => { const d = new Date(t), p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
   function renderHist() {
-    const l = hist().slice(0, 10);
-    $('trHist').innerHTML = l.length ? l.map(h => `<div class="tr-row"><span><b>${esc(h.name)}</b> · ${esc(h.sym)}${h.mode === 'real' ? ' · REAL' : ''}</span><span class="${h.pl >= 0 ? 'up' : 'dn'}">${money(h.pl)}</span></div>`).join('') : '<div class="tr-empty">No trades yet</div>';
+    const l = hist(), el = $('trHist'); $('trClr').hidden = !l.length;
+    el.innerHTML = l.length ? l.map(h => { const res = h.res || (h.pl >= 0 ? 'Won' : 'Lost'), cl = h.pl >= 0 ? 'up' : 'dn';
+      return `<div class="tr-hr"><span class="tm">${hm(h.t)}</span><span class="ct">${esc(h.name)} <small>· ${esc(h.sym)}${h.mode === 'real' ? ' · REAL' : ''}</small></span><span class="pl ${cl}">${h.pl >= 0 ? '+' : ''}${money(h.pl)}</span>
+        <span></span><span class="sub">${h.kind ? esc(h.kind) + ' · ' : ''}Stake ${money(h.stake)}</span><span class="rs ${cl}">${res}</span></div>`; }).join('') : '<div class="tr-empty">No trades yet</div>';
+    el.scrollTop = 0;
   }
+  $('trClr').addEventListener('click', e => { const b = e.currentTarget;
+    if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Clear all?'; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Clear'; }, 3000); return; }
+    clearTimeout(b._t); b.classList.remove('sure'); b.textContent = 'Clear'; try { localStorage.removeItem(HK); } catch (_) { } renderHist(); });
+
+  /* ---------- live ticks: mini chart + analyzer (same digit rule as Home: last digit of the quote at pip size) ---------- */
+  const TK = { ws: null, gen: 0, q: [], pip: 2, sym: null };
+  S.n = +localStorage.getItem('an.trade.n') || 50;
+  function tickOpen() {
+    if (!S.visible || !S.sym) return; if (TK.ws && TK.sym === S.sym && TK.ws.readyState <= 1) return;
+    const my = ++TK.gen; TK.sym = S.sym; TK.q = []; paintAll();
+    if (TK.ws) try { TK.ws.onclose = null; TK.ws.close(); } catch (e) { }
+    const w = TK.ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
+    w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.sym, style: 'ticks', count: 200, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.sym, subscribe: 1, req_id: 2 })); };
+    w.onmessage = e => { if (my !== TK.gen) return; let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      if (m.pip_size != null) TK.pip = +m.pip_size;
+      if (m.history && m.history.prices) { TK.q = m.history.prices.map((p, i) => ({ t: +m.history.times[i], q: +p })); paintAll(); }
+      else if (m.tick) { if (m.tick.pip_size != null) TK.pip = +m.tick.pip_size; const t = +m.tick.epoch; if (!TK.q.length || t > TK.q[TK.q.length - 1].t) { TK.q.push({ t, q: +m.tick.quote }); if (TK.q.length > 400) TK.q.shift(); paintAll(); } } };
+    w.onclose = () => { if (my === TK.gen) { TK.ws = null; setTimeout(() => { if (my === TK.gen && S.visible) tickOpen(); }, 3000); } };
+  }
+  const digit = q => { const s = Number(q).toFixed(TK.pip); return +s.charAt(s.length - 1); };
+  let pr = 0; function paintAll() { if (pr) return; pr = requestAnimationFrame(() => { pr = 0; if (!S.visible) return; paintChart(); renderAn(); }); }
+  function paintChart() {
+    const cv = $('trChart'), wr = cv.parentNode, dpr = window.devicePixelRatio || 1, w = wr.clientWidth, h = wr.clientHeight; if (!w || !h) return;
+    cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+    const L = document.body.classList.contains('theme-light'), P = L ? { grid: '#e2e8f0', axis: '#64748b', line: '#0f172a', up: '#0f9f6e', dn: '#e11d48', tag: '#0f172a', tagT: '#fff', fill: '15,23,42' } : { grid: '#1e2a3d', axis: '#6b7c93', line: '#f4f7fb', up: '#2ee59d', dn: '#ff5c6c', tag: '#f4f7fb', tagT: '#0b1220', fill: '244,247,251' };
+    const pts = TK.q.slice(-Math.max(S.n, 50)); x.font = '600 10px system-ui, sans-serif';
+    if (pts.length < 2) { x.fillStyle = P.axis; x.fillText('Waiting for ticks…', 10, 20); return; }
+    const pad = { l: 8, r: 62, t: 10, b: 10 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    let lo = Infinity, hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p.q); hi = Math.max(hi, p.q); } const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
+    const X = i => pad.l + i / (pts.length - 1) * pw, Y = v => pad.t + (hi - v) / (hi - lo) * ph;
+    x.strokeStyle = P.grid; x.lineWidth = 1; x.fillStyle = P.axis;
+    for (let k = 0; k <= 2; k++) { const v = lo + (hi - lo) * (k + 0.5) / 3, y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.fillText(v.toFixed(TK.pip), w - pad.r + 6, y + 3.5); }
+    const g = x.createLinearGradient(0, pad.t, 0, h); g.addColorStop(0, `rgba(${P.fill},.16)`); g.addColorStop(1, `rgba(${P.fill},0)`);
+    x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(i), Y(p.q)) : x.moveTo(X(i), Y(p.q))); x.lineTo(X(pts.length - 1), h); x.lineTo(X(0), h); x.closePath(); x.fillStyle = g; x.fill();
+    x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(i), Y(p.q)) : x.moveTo(X(i), Y(p.q))); x.strokeStyle = P.line; x.lineWidth = 1.5; x.lineJoin = 'round'; x.stroke();
+    const a = pts[pts.length - 1], b = pts[pts.length - 2], ly = Y(a.q), lx = X(pts.length - 1);
+    x.fillStyle = a.q >= b.q ? P.up : P.dn; x.beginPath(); x.arc(lx, ly, 3.2, 0, 7); x.fill();
+    x.fillStyle = P.tag; x.beginPath(); x.roundRect ? x.roundRect(w - pad.r + 2, ly - 9, pad.r - 4, 18, 5) : x.rect(w - pad.r + 2, ly - 9, pad.r - 4, 18); x.fill();
+    x.fillStyle = P.tagT; x.font = '700 10.5px system-ui, sans-serif'; x.fillText(a.q.toFixed(TK.pip), w - pad.r + 6, ly + 4);
+    $('trSpot').textContent = a.q.toFixed(TK.pip);
+  }
+  const pct = (k, n) => n ? Math.round(k / n * 100) : 0;
+  function renderAn() {
+    const el = $('trAn'), q = TK.q.slice(-(S.n + 1)), n = Math.max(0, q.length - 1), t = S.type;
+    document.querySelectorAll('#trN button').forEach(b => b.classList.toggle('on', +b.dataset.n === S.n));
+    $('trAnT').textContent = 'Last ' + S.n + ' ticks';
+    if (n < 5) { el.innerHTML = '<div class="tr-empty">…</div>'; return; }
+    const ds = q.slice(1).map(p => digit(p.q)), mv = q.slice(1).map((p, i) => Math.sign(p.q - q[i].q));
+    const split = (a, b, la, lb, pa, pb) => `<div class="tr-split"><span class="u">${la} ${pa}%<small>${a}</small></span><span class="d"><small>${b}</small>${lb} ${pb}%</span></div><div class="tr-bar"><i style="width:${pa}%"></i><b></b></div>`;
+    if (t === 'rf' || t === 'hl') {
+      const u = mv.filter(v => v > 0).length, d = mv.filter(v => v < 0).length;
+      el.innerHTML = split(u, d, t === 'rf' ? 'Rise' : 'Up', t === 'rf' ? 'Fall' : 'Down', pct(u, u + d), u + d ? 100 - pct(u, u + d) : 0)
+        + `<div class="tr-dots">${mv.slice(-24).map(v => `<i class="${v > 0 ? 'u' : v < 0 ? 'd' : 'z'}"></i>`).join('')}</div>`;
+    } else if (t === 'eo') {
+      const e = ds.filter(v => v % 2 === 0).length, o = n - e;
+      el.innerHTML = split(e, o, 'Even', 'Odd', pct(e, n), 100 - pct(e, n)) + `<div class="tr-dots">${ds.slice(-24).map(v => `<i class="${v % 2 ? 'd' : 'u'}">${v % 2 ? 'O' : 'E'}</i>`).join('')}</div>`;
+    } else if (t === 'ou' || t === 'md') {
+      const f = Array(10).fill(0); ds.forEach(v => f[v]++); const mx = Math.max(...f), mn = Math.min(...f), sel = S.digit;
+      const bars = `<div class="tr-dg">${f.map((c, d) => { const cls = d === sel ? 'sel' : t === 'md' && c === mx ? 'hi' : t === 'md' && c === mn ? 'lo' : t === 'ou' && d === sel ? 'sel' : '';
+        return `<div class="${cls}"><span style="height:${mx ? Math.max(4, c / mx * 34) : 2}px"></span><em>${pct(c, n)}%</em><b>${d}</b></div>`; }).join('')}</div>`;
+      if (t === 'ou') { const ov = ds.filter(v => v > sel).length, un = ds.filter(v => v < sel).length; el.innerHTML = split(ov, un, 'Over ' + sel, 'Under ' + sel, pct(ov, n), pct(un, n)).replace('<div class="tr-bar"><i style', '<div class="tr-bar" style="margin-bottom:8px"><i style') + bars; }
+      else { const most = f.indexOf(mx), least = f.indexOf(mn); el.innerHTML = `<div class="tr-split"><span class="u">Most ${most} · ${pct(mx, n)}%</span><span style="color:var(--ap-gold,#d97706)">${sel} · ${pct(f[sel], n)}%</span><span class="d">Least ${least} · ${pct(mn, n)}%</span></div>` + bars; }
+    } else {
+      const chg = q[q.length - 1].q - q[0].q, up = mv.filter(v => v > 0).length, abs = q.slice(1).reduce((s0, p, i) => s0 + Math.abs(p.q - q[i].q), 0) / n;
+      const eff = abs ? Math.abs(chg) / (abs * n) : 0, trend = eff < 0.15 ? 'Choppy' : chg > 0 ? 'Up' : 'Down';
+      el.innerHTML = `<div class="tr-ms"><div>Trend<b class="${trend === 'Up' ? 'u' : trend === 'Down' ? 'd' : ''}">${trend}</b></div><div>Change<b class="${chg >= 0 ? 'u' : 'd'}">${chg >= 0 ? '+' : ''}${(chg / q[0].q * 100).toFixed(3)}%</b></div><div>Avg move<b>${abs.toFixed(TK.pip)}</b></div></div>`
+        + `<div class="tr-dots">${mv.slice(-24).map(v => `<i class="${v > 0 ? 'u' : v < 0 ? 'd' : 'z'}"></i>`).join('')}</div>`;
+    }
+  }
+  $('trN').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.n = +b.dataset.n; localStorage.setItem('an.trade.n', S.n); paintAll(); });
+  window.addEventListener('resize', paintAll);
+  new MutationObserver(paintAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   renderHist(); sync();
-  const VER = '5.11.4', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.0', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } }; // only ever raise it
   setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerTrade = { show: showTrade, state: S };
-  // Charts page (v5.11.4) — see charts.js
-  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=2'; document.body.appendChild(c); }
+  // Charts page (v5.12.0) — see charts.js
+  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=3'; document.body.appendChild(c); }
 })();

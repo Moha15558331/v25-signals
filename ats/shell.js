@@ -257,5 +257,5 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
 
 // Deriv AI (v5.11.3): Gemini chat, alerts, local fallback — see ai.js
 if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=8'; document.body.appendChild(a); }
-// Manual trade + Charts (v5.11.0) — see trade.js, charts.js
-(() => { const t = document.createElement('script'); t.src = './trade.js?v=2'; document.body.appendChild(t); })();
+// Manual trade + Charts (v5.12.0) — see trade.js, charts.js
+(() => { const t = document.createElement('script'); t.src = './trade.js?v=3'; document.body.appendChild(t); })();

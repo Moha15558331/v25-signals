@@ -1,4 +1,4 @@
-/* Deriv Analyzer · Charts (v5.11.4): full candlestick page with a bar-close countdown, with an optional ideas overlay
+/* Deriv Analyzer · Charts (v5.12.0): full candlestick page (pinch zoom, drag pan, double-tap to live) with a bar-close countdown, with an optional ideas overlay
  * (auto S/R zones from shared/core.js, swing Fib 61.8/78.6, break-and-retest markers, idea card). */
 (() => {
   'use strict';
@@ -25,7 +25,7 @@
     <div class="page-head"><button type="button" class="menu-btn" id="menuBtnCharts" aria-label="Open menu">☰</button><h1 class="page-title"><span>Deriv</span> Charts</h1></div>
     <div class="ch-bar"><select id="chSym" aria-label="Market"></select><button type="button" class="ch-bulb" id="chBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button></div>
     <div class="ch-tfs" id="chTfs">${TFS.map(t => `<button type="button" data-tf="${t[0]}">${t[0]}</button>`).join('')}<span class="ch-px" id="chPx">—</span></div>
-    <div class="ch-wrap" id="chWrap"><canvas id="chCanvas"></canvas></div>
+    <div class="ch-wrap" id="chWrap"><canvas id="chCanvas"></canvas><button type="button" class="ch-live" id="chLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></div>
     <div class="ch-idea" id="chIdea" hidden></div>`;
   anchor.parentNode.insertBefore(view, anchor.nextSibling);
   const st = document.createElement('style');
@@ -36,7 +36,8 @@
 .ch-bulb.on{color:var(--ap-gold,#fbbf24);border-color:var(--ap-gold,#fbbf24);background:rgba(251,191,36,.12)}
 .ch-tfs{display:flex;gap:5px;align-items:center;margin-bottom:8px}.ch-tfs button{height:28px;padding:0 9px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);color:var(--text2);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .ch-tfs button.on{background:var(--green-bg);border-color:var(--green);color:var(--green)}.ch-px{margin-left:auto;font-size:14px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
-.ch-wrap{position:relative;height:min(58vh,440px);background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden}.ch-wrap canvas{width:100%;height:100%;display:block;touch-action:pan-y}
+.ch-wrap{position:relative;height:min(58vh,440px);background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden}.ch-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none}
+.ch-live{position:absolute;right:72px;bottom:28px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--bg3);color:var(--text);display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}.ch-live[hidden]{display:none}
 .ch-idea{margin-top:10px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .ch-idea .h{font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px}
 .ch-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}.ch-idea .r:first-of-type{border-top:0}
@@ -72,23 +73,29 @@
   let ws = null, gen = 0;
   const gran = () => TFS.find(t => t[0] === S.tf)[1];
   function load() {
-    if (!S.visible || !S.sym) return; const my = ++gen; S.off = null; S.c = []; S.idea = null; draw();
+    if (!S.visible || !S.sym) return; const my = ++gen; S.off = null; S.offR = 0; S.more = false; S.noMore = false; S.c = []; S.idea = null; draw();
     if (ws) try { ws.onclose = null; ws.close(); } catch (e) { }
     const w = ws = new WebSocket(WS);
     w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.sym, style: 'candles', granularity: gran(), count: 150, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.sym, subscribe: 1, req_id: 2 })); w.send(JSON.stringify({ time: 1, req_id: 3 })); };
     w.onmessage = e => { if (my !== gen) return; let m; try { m = JSON.parse(e.data); } catch (_) { return; }
       if (m.msg_type === 'time' && +m.time > 0) { const o = +m.time - Date.now() / 1000; if (S.off == null || o > S.off) S.off = o; }
-      if (m.candles) { S.c = m.candles.map(c => ({ epoch: +c.epoch, open: +c.open, high: +c.high, low: +c.low, close: +c.close })); S.pip = pipOf(m.candles); analyze(); draw(); }
+      if (m.candles && m.req_id === 4) { prepend(m.candles); }
+      else if (m.candles) { S.c = m.candles.map(c => ({ epoch: +c.epoch, open: +c.open, high: +c.high, low: +c.low, close: +c.close })); S.pip = pipOf(m.candles); analyze(); draw(); }
       else if (m.tick && S.c.length) onTick(+m.tick.epoch, +m.tick.quote, m.tick.pip_size); };
     w.onclose = () => { if (my === gen && S.visible) setTimeout(() => { if (my === gen && S.visible) load(); }, 3000); };
   }
+  function prepend(cs) { S.more = false; const first = S.c.length ? S.c[0].epoch : Infinity;
+    const add = cs.map(c => ({ epoch: +c.epoch, open: +c.open, high: +c.high, low: +c.low, close: +c.close })).filter(c => c.epoch < first);
+    if (!add.length) { S.noMore = true; return; } S.c = add.concat(S.c); analyze(); draw(); }
+  function loadMore() { if (S.more || S.noMore || !ws || ws.readyState !== 1 || !S.c.length) return; S.more = true;
+    ws.send(JSON.stringify({ ticks_history: S.sym, style: 'candles', granularity: gran(), count: 300, end: S.c[0].epoch - 1, req_id: 4 })); setTimeout(() => { S.more = false; }, 8000); }
   function pipOf(cs) { let d = 2; for (const c of cs.slice(-20)) { const s = String(c.close); const i = s.indexOf('.'); if (i >= 0) d = Math.max(d, s.length - i - 1); } return Math.min(d, 5); }
   let lastAn = 0;
   function onTick(ep, q, pip) {
     { const o = ep - Date.now() / 1000; if (S.off == null || o > S.off) S.off = o; } // tick epochs can only lag, never lead
     if (pip != null && isFinite(+pip)) S.pip = Math.max(0, Math.min(5, Math.round(-Math.log10(+pip)) || S.pip));
     const g = gran(), open = Math.floor(ep / g) * g, last = S.c[S.c.length - 1];
-    if (open > last.epoch) { S.c.push({ epoch: open, open: q, high: q, low: q, close: q }); if (S.c.length > 200) S.c.shift(); analyze(); }
+    if (open > last.epoch) { S.c.push({ epoch: open, open: q, high: q, low: q, close: q }); if (S.c.length > 5000) S.c.shift(); if (S.offR > 0) S.offR++; analyze(); }
     else { last.close = q; last.high = Math.max(last.high, q); last.low = Math.min(last.low, q); if (Date.now() - lastAn > 5000) { lastAn = Date.now(); analyze(); } }
     draw();
   }
@@ -109,14 +116,14 @@
   }
   function analyze() {
     const C = window.V25Core; if (!C) { core().then(() => { analyze(); draw(); }).catch(() => { }); return; }
-    const c = S.c; if (c.length < 30) { S.idea = null; renderIdea(); return; }
+    const c = S.c.slice(-150), base = S.c.length - c.length; if (c.length < 30) { S.idea = null; renderIdea(); return; }
     const A = (C.atr(c) || []).at(-1), price = c[c.length - 1].close, lv = C.srLevels(c, { max: 6 }) || [];
     const sup = lv.filter(x => x.price <= price).sort((a, b) => b.price - a.price)[0], res = lv.filter(x => x.price > price).sort((a, b) => a.price - b.price)[0];
     const AI = window.DerivAI, fib = AI && AI.swingFib ? AI.swingFib(c, C) : null, st = C.structure(c), br = breakRetest(c, lv, A);
     const brief = { label: S.tf, structure: st && st.label, vote: st && st.vote, sup, res, atr: A, price, skip: false };
     let line = AI && AI.actionLine ? AI.actionLine([brief]) : '';
     if (!line) { const lb = br[br.length - 1]; line = lb && lb.i >= c.length - 6 ? 'Retest of ' + fx(lb.price) + ' held — ' + (lb.dir === 'up' ? 'buyers' : 'sellers') + ' in control.' : 'Mid-range between ' + fx(sup && sup.price) + ' and ' + fx(res && res.price) + '. Wait for a zone.'; }
-    S.idea = { A, lv, sup, res, fib, st, br, line: fixLine(line, AI, [sup, res]) };
+    br.forEach(m => { m.i += base; }); S.idea = { A, lv, sup, res, fib, st, br, line: fixLine(line, AI, [sup, res]) };
     renderIdea();
   }
   function fixLine(t, AI, lvs) { if (AI && AI.px) for (const L of lvs) if (L) t = t.split(AI.px(L.price)).join(fx(L.price)); return t; }
@@ -140,7 +147,7 @@
     return g > 3600 ? h + ':' + p(m) + ':' + p(sc) : (g === 3600 && t === 3600 ? '60' : Math.floor(t / 60)) + ':' + p(sc); }
   setInterval(() => { if (!S.visible || document.hidden || S.off == null) return;
     const g = gran(), now = Math.floor(srvNow()), open = Math.floor(now / g) * g, last = S.c[S.c.length - 1];
-    if (last && open > last.epoch) { S.c.push({ epoch: open, open: last.close, high: last.close, low: last.close, close: last.close }); if (S.c.length > 200) S.c.shift(); analyze(); }
+    if (last && open > last.epoch) { S.c.push({ epoch: open, open: last.close, high: last.close, low: last.close, close: last.close }); if (S.c.length > 5000) S.c.shift(); if (S.offR > 0) S.offR++; analyze(); }
     draw(); }, 1000);
 
   /* ---------- draw ---------- */
@@ -152,11 +159,13 @@
     const P = pal(), pad = { l: 8, r: 64, t: 12, b: 20 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
     x.font = '600 10.5px system-ui, sans-serif';
     if (S.c.length < 2) { x.fillStyle = P.axis; x.fillText('Loading…', pad.l + 6, pad.t + 18); return; }
-    const cw = 6, n = Math.max(20, Math.min(S.c.length, Math.floor(pw / (cw + 2)))), cs = S.c.slice(-n), off = S.c.length - cs.length, step = pw / cs.length;
+    const cw = S.bw, cnt = Math.max(8, Math.floor(pw / cw)), maxR = Math.max(0, S.c.length - 8); S.offR = Math.max(0, Math.min(maxR, S.offR || 0)); S.cnt = cnt;
+    const end = S.c.length - Math.round(S.offR), cs = S.c.slice(Math.max(0, end - cnt), end), off = Math.max(0, end - cnt), step = cw;
+    if (off < 20) loadMore(); $('chLive').hidden = S.offR < 1;
     let lo = Infinity, hi = -Infinity; for (const c of cs) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
     const I = S.ideas && S.idea; if (I && I.fib) { [I.fib.r618, I.fib.r786].forEach(v => { if (v > lo - (hi - lo) * 0.3 && v < hi + (hi - lo) * 0.3) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); }
     const sp = (hi - lo) || 1; lo -= sp * 0.06; hi += sp * 0.06;
-    const Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + (i + 0.5) * step;
+    const lead = 0, Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + lead + (i + 0.5) * step;
     // grid + axis
     x.strokeStyle = P.grid; x.lineWidth = 1; x.fillStyle = P.axis; x.textAlign = 'left';
     for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.fillText(fx(v), w - pad.r + 6, y + 3.5); }
@@ -171,7 +180,7 @@
         x.setLineDash([]); }
     }
     // candles
-    const bw = Math.max(2, Math.min(cw, step * 0.7));
+    const bw = Math.max(1, Math.min(18, step * 0.72));
     cs.forEach((c, i) => { const up = c.close >= c.open, cx = Math.round(X(i)) + 0.5; x.strokeStyle = x.fillStyle = up ? P.up : P.dn;
       x.beginPath(); x.moveTo(cx, Y(c.high)); x.lineTo(cx, Y(c.low)); x.stroke();
       const y1 = Y(Math.max(c.open, c.close)), y2 = Y(Math.min(c.open, c.close)); x.fillRect(cx - bw / 2, y1, bw, Math.max(1, y2 - y1)); });
@@ -181,7 +190,7 @@
       if (upm) { x.moveTo(cx, y - 6); x.lineTo(cx - 5, y + 3); x.lineTo(cx + 5, y + 3); } else { x.moveTo(cx, y + 6); x.lineTo(cx - 5, y - 3); x.lineTo(cx + 5, y - 3); }
       x.fill(); x.font = '700 9px system-ui, sans-serif'; x.textAlign = 'center'; if (m === I.br[I.br.length - 1]) x.fillText('B&R', Math.min(cx, w - pad.r - 12), upm ? y + 13 : y - 7); x.font = '600 10.5px system-ui, sans-serif'; x.textAlign = 'left'; }
     // last price tag
-    const lc = cs[cs.length - 1].close, ly = Y(lc); x.strokeStyle = P.axis; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(pad.l, ly); x.lineTo(w - pad.r, ly); x.stroke(); x.setLineDash([]);
+    const lc = S.c[S.c.length - 1].close, ly = Math.max(pad.t + 9, Math.min(pad.t + ph - 9, Y(lc))); x.strokeStyle = P.axis; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(pad.l, ly); x.lineTo(w - pad.r, ly); x.stroke(); x.setLineDash([]);
     x.fillStyle = P.tagBg; const tw = pad.r - 4; x.beginPath(); x.roundRect ? x.roundRect(w - pad.r + 2, ly - 9, tw, 18, 5) : x.rect(w - pad.r + 2, ly - 9, tw, 18); x.fill();
     x.fillStyle = P.tagTx; x.font = '700 10.5px system-ui, sans-serif'; x.fillText(fx(lc), w - pad.r + 6, ly + 4);
     if (S.off != null) { const t = left(), hot = t <= 10, cy = Math.min(h - pad.b - 8, ly + 10); // countdown tag under the price tag
@@ -189,6 +198,36 @@
       x.fillStyle = hot ? P.cdHot : P.cdTx; x.font = '600 10px system-ui, sans-serif'; x.fillText(fmtLeft(t), w - pad.r + 6, cy + 11.5); S.cd = fmtLeft(t); }
     $('chPx').textContent = fx(lc);
   }
+  /* ---------- touch: pinch zoom, drag to pan, double-tap = back to live ---------- */
+  S.bw = +localStorage.getItem('an.charts.bw') || 8;
+  const clampBw = v => Math.max(3, Math.min(28, v));
+  const G = { p: null };
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  function zoomAt(nbw, cx) { // keep the candle under cx fixed
+    const r = cv.getBoundingClientRect(), pw = r.width - 72, fromR = (pw - (cx - r.left - 8)) / S.bw; // candles between cx and right edge
+    const nb = clampBw(nbw); S.offR = Math.max(0, (S.offR || 0) + fromR - fromR * S.bw / nb); if ((S.offR || 0) < 0.5) S.offR = 0; S.bw = nb; draw(); }
+  cv.addEventListener('touchstart', e => {
+    const t = e.touches;
+    if (t.length === 2) G.p = { mode: 'pinch', d: dist(t), bw: S.bw, cx: (t[0].clientX + t[1].clientX) / 2, offR: S.offR || 0 };
+    else if (t.length === 1) G.p = { mode: 'pan', x: t[0].clientX, offR: S.offR || 0, moved: 0, t0: Date.now() };
+    e.preventDefault();
+  }, { passive: false });
+  cv.addEventListener('touchmove', e => { const t = e.touches; if (!G.p) return; e.preventDefault();
+    if (G.p.mode === 'pinch' && t.length === 2) { S.offR = G.p.offR; S.bw = G.p.bw; zoomAt(G.p.bw * dist(t) / G.p.d, G.p.cx); }
+    else if (G.p.mode === 'pan' && t.length === 1) { const dx = t[0].clientX - G.p.x; G.p.moved = Math.max(G.p.moved, Math.abs(dx)); S.offR = Math.max(0, G.p.offR + dx / S.bw); draw(); }
+  }, { passive: false });
+  let lastTap = 0;
+  cv.addEventListener('touchend', e => { const p = G.p; if (e.touches.length) { if (e.touches.length === 1) G.p = { mode: 'pan', x: e.touches[0].clientX, offR: S.offR || 0, moved: 9, t0: 0 }; return; }
+    G.p = null; localStorage.setItem('an.charts.bw', String(Math.round(S.bw * 10) / 10));
+    if (p && p.mode === 'pan' && p.moved < 6 && Date.now() - p.t0 < 300) { const now = Date.now(); if (now - lastTap < 320) { toLive(); lastTap = 0; } else lastTap = now; }
+    if ((S.offR || 0) < 0.5) S.offR = 0; draw(); });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) zoomAt(S.bw * (e.deltaY < 0 ? 1.12 : 0.89), e.clientX); else { S.offR = Math.max(0, (S.offR || 0) - e.deltaX / S.bw); draw(); } }, { passive: false });
+  let md = null; cv.addEventListener('mousedown', e => { md = { x: e.clientX, offR: S.offR || 0 }; });
+  window.addEventListener('mousemove', e => { if (!md) return; S.offR = Math.max(0, md.offR + (e.clientX - md.x) / S.bw); draw(); });
+  window.addEventListener('mouseup', () => { md = null; });
+  cv.addEventListener('dblclick', () => toLive());
+  function toLive() { S.offR = 0; draw(); }
+  $('chLive').addEventListener('click', toLive);
   window.addEventListener('resize', draw);
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible && (!ws || ws.readyState > 1)) load(); });

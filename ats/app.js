@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.3';
+const APP_VER = '4.24.6';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.3';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=46', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=47', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -357,8 +357,23 @@ function tradeRow(h, showBot) { const t = h.type || h.contract_type, set = h.sta
 /* ---------- bot detail ---------- */
 let form = null, formSig = '';
 $('botBack').onclick = () => go('home');
-$('botHistLink').onclick = () => { histBot = botId; go('history'); };
 $('botGo').onclick = () => startStop(botId);
+let botActOpen = false, botClearArm = 0, botExtra = [], botHistMore = false, botHistBefore = 0, lastShownBot = '';
+function botActToggle(open) { botActOpen = open; $('botActBox').hidden = !open; $('botActBtn').setAttribute('aria-expanded', String(open)); $('botActBtn').classList.toggle('open', open); }
+$('botActBtn').onclick = () => botActToggle(!botActOpen);
+$('botClear').onclick = async () => { const el = $('botClear');
+  if (Date.now() > botClearArm) { botClearArm = Date.now() + 3500; el.classList.add('arm'); el.querySelector('span').textContent = 'Tap again to clear'; setTimeout(() => { if (Date.now() >= botClearArm) { el.classList.remove('arm'); el.querySelector('span').textContent = 'Clear history'; } }, 3600); return; }
+  botClearArm = 0; el.classList.remove('arm'); el.querySelector('span').textContent = 'Clear history';
+  try { const d = await R.act('POST', '/api/bots/' + botId + '/clear-history'); lastBR = ''; botExtra = []; toast({ level: 'win', title: 'History cleared', text: `${d.removed} trade${d.removed === 1 ? '' : 's'} removed` }); } catch (e) { errToast(e); } };
+$('botLive').onclick = e => { if (e.target.closest('#botReset')) botResetClick(); };
+async function botResetClick() { try { const d = await R.act('POST', '/api/bots/' + botId + '/reset-day'); toast({ level: 'win', title: 'Day reset', text: d.running ? 'Today’s counters reset · the bot stays on' : 'Demo is ready to start again' }); } catch (e) { errToast(e); } }
+async function botLoadMore() { if (!botHistMore || !botHistBefore || R.busy) return; botHistMore = false;
+  try { const d = await R.api('GET', '/api/bots/' + botId + '/history?limit=100&before=' + encodeURIComponent(botHistBefore));
+    const have = new Set((botExtra.length ? botExtra : (botOf(R.st, botId).recent || [])).map(h => String(h.id || h.contract_id || h.t)));
+    const add = (d.rows || []).filter(h => !have.has(String(h.id || h.contract_id || h.t)));
+    if (add.length) { const base = botExtra.length ? botExtra : (botOf(R.st, botId).recent || []).slice(); botExtra = base.concat(add); lastBR = ''; renderBot(); }
+    botHistBefore = d.next_before || 0; botHistMore = !!d.has_more; } catch (e) { botHistMore = true; } }
+$('botScroll').addEventListener('scroll', () => { const el = $('botScroll'); if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) botLoadMore(); });
 function rfFormValues(x) { const p = x.params; return Object.assign({}, p, { cycle: p.cycle === 'ticks' || p.cycle === 'custom' ? '5m' : p.cycle }); }
 function mountForm(x) { const sig = x.id; if (form && formSig === sig) return;
   if (form) form.destroy(); formSig = sig; $('botSave').hidden = true;
@@ -417,16 +432,22 @@ function liveHtml(x) { const d = x.day || {}, ss = x.ses, pos = x.pos;
     ${ss && ss.on ? `<div class="ses-row"><span>${d.state !== 'trading' || ss.done >= ss.count ? `${Math.min(ss.done, ss.count)}/${ss.count} sessions` : `Session ${ss.current}/${ss.count} · ${money(ss.pnl, true)}`}${ss.until ? ' · next ' + hm(ss.until) : ''}</span>${sesDots(ss, d.state)}</div>` : ''}
     <p class="lv-msg">${esc(botLine(x))}</p>
     ${sinceHtml(x.started_at)}
+    ${!isReal(R.st) && d.can_reset && (d.state === 'locked' || d.state === 'stopped' || d.trades) ? `<button type="button" class="ab-reset" id="botReset"${R.busy ? ' disabled' : ''}>${AB_RESET}<span>Reset day</span></button>` : ''}
     ${pos ? `<div class="pos"><span class="eyebrow">Open contract</span><b>${esc(pos.label || sideLabel(pos.type, pos.barrier) || (pos.dir === 'up' ? 'Rise' : 'Fall'))} · ${money(pos.stake)}</b>${pos.pnl != null ? `<span class="${cls(pos.pnl)}">${money(pos.pnl, true)}</span>` : ''}</div>` : ''}</section>`; }
 let lastLive = '', lastAn = '', lastBR = '';
 function renderBot() { const st = R.st; if (!st) return; const x = botOf(st, botId); if (!x) { go('home'); return; }
+  if (lastShownBot !== botId) { lastShownBot = botId; lastLive = lastAn = lastBR = ''; botExtra = []; botHistMore = false; botHistBefore = 0; botClearArm = 0; }
   const real = isReal(st), demoOnly = real && x.id !== 'ats';
   $('botMono').textContent = x.mono; $('botName').textContent = x.name; $('botSub').textContent = `${x.contract} · ${x.market}`;
   const [cc, ct] = stateChip(x); $('botChip').className = 'chip ' + cc; $('botChip').textContent = ct;
   const g = $('botGo'); g.className = 'btn ' + (x.on ? 'ghost' : real && !demoOnly ? 'real' : 'primary'); g.innerHTML = x.on ? (x.running ? I.stop + 'Stop' : 'Stopping…') : I.play + 'Start'; g.disabled = R.busy || (x.open && !x.running) || demoOnly;
   const lv = liveHtml(x); if (lv !== lastLive) { lastLive = lv; $('botLive').innerHTML = lv; }
   const an = analysisHtml(x); if (an !== lastAn) { lastAn = an; $('botAnalysis').innerHTML = an; }
-  const br = x.recent.length ? x.recent.slice(0, 10).map(h => tradeRow(Object.assign({ bot_id: x.id }, h))).join('') : '<li class="empty">No trades yet</li>'; if (br !== lastBR) { lastBR = br; $('botRecent').innerHTML = br; }
+  const list = botExtra.length ? botExtra : (x.recent || []);
+  const br = list.length ? list.map(h => tradeRow(Object.assign({ bot_id: x.id }, h))).join('') : '<li class="empty">No trades yet</li>'; if (br !== lastBR) { lastBR = br; $('botRecent').innerHTML = br; }
+  if (!botExtra.length && (x.recent || []).length >= 500) { botHistMore = true; botHistBefore = x.recent[x.recent.length - 1].t; }
+  $('botClear').hidden = !list.length || x.on; $('botClear').disabled = R.busy;
+  const d = x.day || {}, sub = d.trades ? `${d.trades} trade${d.trades === 1 ? '' : 's'} today` : list.length ? 'Recent trades' : 'No trades yet'; if ($('botActSub').textContent !== sub) $('botActSub').textContent = sub;
   mountForm(x); form.patch(x.id === 'ats' ? rfFormValues(x) : x.params); form.setDisabled(x.on);
   $('botFormLock').hidden = !x.on; $('botFormNote').textContent = ''; }
 
@@ -496,7 +517,7 @@ $('abClear').onclick = async () => { const el = $('abClear');
 $('abBack').onclick = () => go('home');
 $('abBody').onclick = e => { if (e.target.closest('#abGo')) abGoClick(); else if (e.target.closest('#abReset')) abResetClick(); };
 /* v4.16: demo only (the server refuses on real): clears today's demo lock and restarts the day counter; trades stay in Activity. */
-async function abResetClick() { try { await R.act('POST', '/api/atsbot/reset-day'); toast({ level: 'win', title: 'Day reset', text: 'Demo is ready to start again' }); } catch (e) { errToast(e); } }
+async function abResetClick() { try { const d = await R.act('POST', '/api/atsbot/reset-day'); toast({ level: 'win', title: 'Day reset', text: d.running ? 'Today’s counters reset · the bot stays on' : 'Demo is ready to start again' }); } catch (e) { errToast(e); } }
 async function abGoClick() { const st = R.st; if (!st) return; const x = botOf(st, 'atsbot'); if (!x) return;
   if (!x.on && abLock(x)) { info('ATS Bot is locked for today', abLock(x).text); return; }
   if (!x.on && abForm && abForm.dirty) { toast({ level: 'warn', title: 'Save or discard your parameter changes first' }); abToggle(true); return; }
@@ -517,7 +538,7 @@ function renderAB() { const st = R.st; if (!st) return; const x = botOf(st, 'ats
       ${abBar(td.pnl, t)}
       <div class="ab-lv"><span>${lv}% of target</span><span>${money(Math.max(0, t - (+td.pnl || 0)))} to go</span></div>
       <div class="ab-stats"><div><span class="eyebrow">Wins</span><b class="up">${td.wins || 0}</b></div><div><span class="eyebrow">Losses</span><b class="${td.losses ? 'dn' : ''}">${td.losses || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${abWr(td)}</b></div><div><span class="eyebrow">Trades</span><b>${td.trades || 0}</b></div></div>
-      <div class="ab-act"><div class="ab-st"><p class="ab-msg${locked ? ' locked' : ''}${abAnalysing(x) ? ' analysing' : ''}">${locked ? I.lock : ''}<span>${esc(abStatus(x))}</span></p>${sinceHtml(x.started_at)}${!real && x.ab.can_reset && !x.on && (lk || td.trades) ? `<button type="button" class="ab-reset" id="abReset"${R.busy ? ' disabled' : ''}>${AB_RESET}<span>Reset day</span></button>` : ''}</div>
+      <div class="ab-act"><div class="ab-st"><p class="ab-msg${locked ? ' locked' : ''}${abAnalysing(x) ? ' analysing' : ''}">${locked ? I.lock : ''}<span>${esc(abStatus(x))}</span></p>${sinceHtml(x.started_at)}${!real && x.ab.can_reset && (lk || td.trades) ? `<button type="button" class="ab-reset" id="abReset"${R.busy ? ' disabled' : ''}>${AB_RESET}<span>Reset day</span></button>` : ''}</div>
         <button type="button" class="ab-go${x.on ? ' on' : ''}${real ? ' real' : ''}" id="abGo"${dis ? ' disabled' : ''} aria-label="${x.on ? 'Stop' : 'Start'} ATS Bot">${btn}</button></div>
     </section>`;
   if (hero !== lastAbHero) { lastAbHero = hero; $('abBody').innerHTML = hero; }

@@ -1,15 +1,22 @@
-/* Deriv Technicals fixes (v5.7.0), loaded by shell.js; replaces the page's technicals functions at runtime.
+/* Deriv Technicals fixes (v5.12.3), loaded by shell.js; replaces the page's technicals functions at runtime.
  * - Pivots from yesterday's completed daily candle (Classic / Fibonacci / Camarilla / Woodie, TradingView formulas)
  * - Gauge labels follow the needle: summary = average of MA and oscillator scores (Strong beyond ±0.5, Buy/Sell beyond ±0.1)
  * - Stoch %K (14,3,3) and Stoch RSI (3,3,14,14) smoothed; CCI ±100; ADX votes by +DI/−DI when ADX > 20
  * - Auto refresh while the page is open (30 s and on each candle close); key numbers retried until they load
- * - Prices shown with the symbol's own decimals; home "24H" labels renamed to Day (they are the UTC day) */
+ * - Prices shown with the symbol's own decimals; home "24H" labels renamed to Day (they are the UTC day)
+ * - Forex (frx*) tick volume: ticks per candle, 20-bar average, OBV, session VWAP from 00:00 GMT */
 (() => {
   'use strict';
   if (typeof updateTechnicalsFromData !== 'function' || typeof sma !== 'function') return;
   const $ = id => document.getElementById(id);
   const DAY = 86400;
   let daily = null, dailySym = null, dec = 2, lastFetch = 0, lastBar = 0;
+
+  const VER = '5.12.3';
+  const vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
+  setV();
+  try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }
 
   const decOf = arr => { let d = 0; for (const v of arr) { const s = String(v), i = s.indexOf('.'); if (i >= 0) d = Math.max(d, s.length - i - 1); } return Math.min(5, Math.max(d, 0)); };
   const px = v => (v == null || !isFinite(v)) ? '—' : Number(v).toFixed(dec);
@@ -108,7 +115,211 @@
     if (ot) ot.innerHTML = r.osc.map(row).join(''); if (mt) mt.innerHTML = r.ma.map(row).join('');
     lastBar = +src[src.length - 1].epoch || 0;
     renderPivots();
+    loadTickVol();
   };
+
+
+  /* ---------- forex tick volume (ticks per candle; hidden on synthetics & long TFs) ---------- */
+  const TV_MAX = 12, TV_PAGE = 2000, TV_MIN_BARS = 21;
+  const isForex = s => /^frx/i.test(s || '');
+  let tvGen = 0, tvCss = false;
+
+  function tvBucket(candles, times, gran) {
+    const vols = new Array(candles.length).fill(0);
+    let j = 0, n = times.length;
+    for (let i = 0; i < candles.length; i++) {
+      const a = +candles[i].epoch;
+      const b = i + 1 < candles.length ? +candles[i + 1].epoch : a + gran;
+      while (j < n && times[j] < a) j++;
+      const s = j;
+      while (j < n && times[j] < b) j++;
+      vols[i] = j - s;
+    }
+    return vols;
+  }
+  function tvObv(closes, vols) {
+    let v = 0;
+    const o = [0];
+    for (let i = 1; i < closes.length; i++) {
+      if (closes[i] > closes[i - 1]) v += vols[i];
+      else if (closes[i] < closes[i - 1]) v -= vols[i];
+      o.push(v);
+    }
+    return o;
+  }
+  function tvVwap(times, prices, from) {
+    let s = 0, n = 0;
+    for (let i = 0; i < times.length; i++) if (times[i] >= from) { s += prices[i]; n++; }
+    return n ? s / n : null;
+  }
+  function tvFirstComplete(candles, firstTick, gran) {
+    if (!candles.length || firstTick == null) return 0;
+    for (let i = 0; i < candles.length; i++) {
+      const a = +candles[i].epoch;
+      const b = i + 1 < candles.length ? +candles[i + 1].epoch : a + gran;
+      if (firstTick <= a + 2) return i;
+      if (firstTick < b) return i + 1;
+    }
+    return candles.length;
+  }
+  function tvFmt(n) {
+    if (n == null || !isFinite(n)) return '—';
+    n = Math.round(n);
+    if (Math.abs(n) >= 10000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function tvUsable(src, gran) {
+    const out = [];
+    for (let i = 0; i < src.length; i++) {
+      const a = +src[i].epoch, last = i === src.length - 1;
+      const b = last ? a + gran : +src[i + 1].epoch;
+      if (a % gran !== 0) continue;
+      if (!last && b - a !== gran) continue;
+      out.push(src[i]);
+    }
+    return out;
+  }
+  const tvCls = a => /buy/i.test(a) ? 'tech-buy' : /sell/i.test(a) ? 'tech-sell' : 'tech-neu';
+  const tvVote = (el, text, action) => {
+    if (!el) return;
+    el.innerHTML = action ? text + ' <span class="' + tvCls(action) + '">' + action + '</span>' : text;
+  };
+
+  function ensureVolCard() {
+    if (!tvCss) {
+      tvCss = true;
+      const st = document.createElement('style');
+      st.textContent =
+        '.tech-vol-card{padding:12px 14px;margin:0 0 12px}' +
+        '.tech-vol-card .card-title{margin-bottom:4px;font-size:12px}' +
+        '.tech-vol-card .tech-key-row{padding:6px 2px;font-size:12px}' +
+        '.tech-vol-card .k{color:var(--tx2)}' +
+        '.tech-vol-card .v{font-variant-numeric:tabular-nums;font-weight:600;color:var(--tx);text-align:right}' +
+        '.tech-vol-card .tech-buy{color:var(--up)}' +
+        '.tech-vol-card .tech-sell{color:var(--dn)}' +
+        '.tech-vol-card .tech-neu{color:var(--tx3)}';
+      document.head.appendChild(st);
+    }
+    let card = $('techVolCard');
+    if (card) return card;
+    card = document.createElement('div');
+    card.id = 'techVolCard';
+    card.className = 'card full tech-vol-card';
+    card.hidden = true;
+    card.innerHTML =
+      '<div class="card-title">Tick volume</div>' +
+      '<div class="tech-key-row"><span class="k">Current</span><span class="v" id="techVolCur">—</span></div>' +
+      '<div class="tech-key-row"><span class="k">20-bar avg</span><span class="v" id="techVolAvg">—</span></div>' +
+      '<div class="tech-key-row"><span class="k">Ratio</span><span class="v" id="techVolRatio">—</span></div>' +
+      '<div class="tech-key-row"><span class="k">OBV</span><span class="v" id="techVolObv">—</span></div>' +
+      '<div class="tech-key-row" id="techVolVwapRow"><span class="k">VWAP</span><span class="v" id="techVolVwap">—</span></div>';
+    const tf = $('techTf');
+    if (tf) tf.insertAdjacentElement('afterend', card);
+    else { const full = $('techFull'); if (full) full.insertBefore(card, full.firstChild); }
+    return card;
+  }
+  function hideVol() {
+    const card = $('techVolCard');
+    if (card) card.hidden = true;
+  }
+
+  function tvOpen() {
+    const url = (typeof WS_URL === 'string' && WS_URL) ? WS_URL : 'wss://api.derivws.com/trading/v1/options/ws/public';
+    return new Promise((res, rej) => {
+      let w;
+      try { w = new WebSocket(url); } catch (e) { rej(e); return; }
+      const t = setTimeout(() => { try { w.close(); } catch (e) { } rej(new Error('timeout')); }, 12000);
+      w.addEventListener('open', () => { clearTimeout(t); res(w); });
+      w.addEventListener('error', () => { clearTimeout(t); try { w.close(); } catch (e) { } rej(new Error('ws')); });
+    });
+  }
+  function tvAsk(w, q, ms) {
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => { w.removeEventListener('message', on); rej(new Error('timeout')); }, ms || 15000);
+      function on(ev) {
+        let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.req_id !== q.req_id) return;
+        clearTimeout(t); w.removeEventListener('message', on);
+        if (m.error) rej(new Error(m.error.message || 'error'));
+        else res(m);
+      }
+      w.addEventListener('message', on);
+      try { w.send(JSON.stringify(q)); } catch (e) { clearTimeout(t); w.removeEventListener('message', on); rej(e); }
+    });
+  }
+  async function tvFetchTicks(sym, coverAt, startWanted, endAt) {
+    const w = await tvOpen();
+    let end = endAt, id = 1, covered = false;
+    const times = [], prices = [];
+    try {
+      for (let page = 0; page < TV_MAX; page++) {
+        const start = startWanted != null ? Math.min(coverAt, startWanted) : coverAt;
+        const m = await tvAsk(w, { ticks_history: sym, style: 'ticks', start, end, req_id: id++ });
+        const t = ((m.history && m.history.times) || []).map(Number);
+        const p = ((m.history && m.history.prices) || []).map(Number);
+        if (!t.length) break;
+        times.unshift.apply(times, t);
+        prices.unshift.apply(prices, p);
+        if (t[0] <= coverAt + 2) covered = true;
+        if (startWanted != null && t[0] <= startWanted + 2) break;
+        if (covered && (startWanted == null || startWanted >= coverAt)) break;
+        if (t.length < TV_PAGE) break;
+        end = t[0] - 1;
+        if (end < start) break;
+      }
+    } finally { try { w.close(); } catch (e) { } }
+    return { times, prices };
+  }
+
+  async function loadTickVol() {
+    const my = ++tvGen;
+    const sym = typeof getTechSymbol === 'function' ? getTechSymbol() : '';
+    const gran = Number(techTfGran) || DAY;
+    const raw = (techCandles && techCandles.length) ? techCandles : [];
+    const src = tvUsable(raw, gran);
+    if (!isForex(sym) || gran >= 14400 || src.length < TV_MIN_BARS) { hideVol(); return; }
+    const card = ensureVolCard(); if (!card) return;
+    const need = src.slice(-TV_MIN_BARS);
+    const last = src[src.length - 1];
+    const session = +need[need.length - 1].epoch - (+need[need.length - 1].epoch % DAY);
+    const coverAt = +need[0].epoch;
+    const endAt = Math.min(Math.floor(Date.now() / 1000), +last.epoch + gran);
+    try {
+      const { times, prices } = await tvFetchTicks(sym, coverAt, session < coverAt ? session : null, endAt);
+      if (my !== tvGen) return;
+      if (!times.length) { hideVol(); return; }
+      const i0 = tvFirstComplete(src, times[0], gran);
+      const bars = src.slice(i0);
+      if (bars.length < TV_MIN_BARS) { hideVol(); return; }
+      const used = bars.slice(-TV_MIN_BARS);
+      const vols = tvBucket(used, times, gran);
+      const cur = vols[vols.length - 1];
+      const avg = vols.slice(0, -1).reduce((a, b) => a + b, 0) / (vols.length - 1);
+      if (!(avg > 0)) { hideVol(); return; }
+      const ratio = cur / avg;
+      const closes = used.map(c => +c.close);
+      const obv = tvObv(closes, vols);
+      const lastO = obv[obv.length - 1], prevO = obv[obv.length - 2];
+      const obvDir = lastO > prevO ? 'Rising' : lastO < prevO ? 'Falling' : 'Flat';
+      const obvAct = lastO > prevO ? 'Buy' : lastO < prevO ? 'Sell' : 'Neutral';
+      const covered = times[0] <= session + 2;
+      const vwap = covered ? tvVwap(times, prices, session) : null;
+      const price = +last.close;
+      const vwapAct = vwap == null ? '' : price > vwap ? 'Buy' : price < vwap ? 'Sell' : 'Neutral';
+
+      const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+      set('techVolCur', tvFmt(cur));
+      set('techVolAvg', tvFmt(avg));
+      set('techVolRatio', (ratio >= 10 ? ratio.toFixed(1) : ratio.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')) + '×');
+      tvVote($('techVolObv'), obvDir, obvAct);
+      const vwapRow = $('techVolVwapRow');
+      if (vwapRow) vwapRow.style.display = vwap == null ? 'none' : '';
+      if (vwap != null) tvVote($('techVolVwap'), px(vwap), vwapAct);
+      card.hidden = false;
+    } catch (e) {
+      if (my === tvGen) hideVol();
+    }
+  }
 
   /* ---------- pivots (yesterday's completed daily candle) ---------- */
   function pivots(c) {
@@ -146,5 +357,5 @@
   document.querySelectorAll('.change-label').forEach(el => { if (el.textContent.trim() === '24H Change') el.textContent = 'Day change'; });
 
   if (visible()) window.updateTechnicals();
-  window.ATSTech = { compute, pivots, label, score, stochK3, stochRsiK, adxDI };
+  window.ATSTech = { compute, pivots, label, score, stochK3, stochRsiK, adxDI, loadTickVol, tvBucket, tvObv, tvVwap };
 })();

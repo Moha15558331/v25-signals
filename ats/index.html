@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ATS">
 <meta name="application-name" content="Deriv Analyzer">
-<meta name="app-version" content="5.3.1">
+<meta name="app-version" content="5.3.2">
 <title>Deriv Analyzer</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -6880,6 +6880,11 @@ function updateTechnicalsFromData() {
 
   function updatePill() {
     const acc = accounts[currentMode];
+    if (accessToken && !accounts.demo && !accounts.real) { // token saved, still reaching Deriv
+      pill.className = "wallet-pill connect";
+      pill.innerHTML = '<span>Connecting…</span>';
+      return;
+    }
     if (!acc || !accessToken) {
       pill.className = "wallet-pill connect";
       pill.innerHTML = '<span>Connect</span>';
@@ -6976,20 +6981,40 @@ function updateTechnicalsFromData() {
     return a.account_id || a.loginid || a.id || a.accountId || null;
   }
 
-  async function loadAccounts() {
+  // Keep the saved token through network blips, iOS sleep/resume and rate limits.
+  // It is only forgotten when Deriv clearly rejects it (401/403 twice in a row) or on Disconnect.
+  let loadBusy = null, authFails = 0, retryTimer = null, retryMs = 3000;
+  function scheduleRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { if (accessToken) loadAccounts(); }, retryMs);
+    retryMs = Math.min(retryMs * 2, 60000);
+  }
+  function loadAccounts() { if (!loadBusy) loadBusy = loadAccounts1().finally(() => { loadBusy = null; }); return loadBusy; }
+  async function loadAccounts1() {
     if (!accessToken) accessToken = localStorage.getItem("deriv_access_token");
     if (!accessToken) { updatePill(); return; }
-    setSt("Loading…");
+    if (!(accounts.demo || accounts.real)) { setSt("Loading…"); updatePill(); }
+    let res;
     try {
-      const res = await fetch(API_BASE + "/trading/v1/options/accounts", {
-        headers: authHeaders()
-      });
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}));
-        localStorage.removeItem("deriv_access_token");
-        accessToken = null;
-        throw new Error(errBody.message || ("Auth failed (" + res.status + ")"));
-      }
+      res = await fetch(API_BASE + "/trading/v1/options/accounts", { headers: authHeaders(), cache: "no-store" });
+    } catch (err) { // offline / app just woke up: keep the token and the last balance, try again soon
+      setSt("Reconnecting…");
+      scheduleRetry();
+      return;
+    }
+    if (res.status === 401 || res.status === 403) {
+      authFails++;
+      if (authFails < 2) { setSt("Reconnecting…"); retryMs = 3000; scheduleRetry(); return; }
+      const errBody = await res.json().catch(() => ({}));
+      localStorage.removeItem("deriv_access_token");
+      accessToken = null; authFails = 0;
+      accounts = { demo: null, real: null };
+      updatePill();
+      setSt((errBody.message || "Token rejected") + " · paste a new token", "err");
+      return;
+    }
+    if (!res.ok) { setSt("Reconnecting…"); scheduleRetry(); return; } // 429 / 5xx: temporary
+    try {
       const json = await res.json();
       const list = json.data || json.accounts || (Array.isArray(json) ? json : []);
       window._derivAccountList = list;
@@ -7000,22 +7025,20 @@ function updateTechnicalsFromData() {
         accounts.real = list.find(a => !isDemoAccount(a)) || null;
       }
       window._derivAccounts = { demo: accounts.demo, real: accounts.real };
+      authFails = 0; retryMs = 3000; clearTimeout(retryTimer);
       updatePill();
       renderDrop();
       window.refreshDerivBalance = loadAccounts;
-      const dId = accountId(accounts.demo);
       setSt(accounts.demo || accounts.real ? "Connected" : "Connected (no accounts listed)", "ok");
-      if (accounts.demo && $("wAccountId")) {
-        /* keep renderDrop */
-      }
-    } catch (err) {
-      setSt(err.message || "Connect failed", "err");
-      localStorage.removeItem("deriv_access_token");
-      accessToken = null;
-      accounts = { demo: null, real: null };
-      updatePill();
-    }
+    } catch (err) { setSt("Reconnecting…"); scheduleRetry(); }
   }
+  // Refresh on resume / network back, plus a light 30 s balance refresh while visible.
+  function wake() { if (accessToken && !document.hidden) { retryMs = 3000; loadAccounts(); } }
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("pageshow", wake);
+  window.addEventListener("online", wake);
+  window.addEventListener("focus", wake);
+  setInterval(() => { if (accessToken && !document.hidden) loadAccounts(); }, 30000);
 
   async function connectWithPastedToken() {
     const input = $("wTokenInput");
@@ -7028,7 +7051,6 @@ function updateTechnicalsFromData() {
     localStorage.setItem("deriv_access_token", accessToken);
     setSt("Connecting…");
     await loadAccounts();
-    setInterval(() => { if (accessToken) loadAccounts().catch(() => {}); }, 8000);
     if (accessToken && (accounts.demo || accounts.real)) {
       if (input) input.value = "";
       drop.classList.add("open");
@@ -7885,7 +7907,7 @@ function updateTechnicalsFromData() {
   </div>
 </div>
 
-<script src="analyzer-bots.js?v=6"></script>
+<script src="analyzer-bots.js?v=7"></script>
 <script src="shell.js?v=1"></script>
 </body>
 </html>

@@ -1,10 +1,10 @@
-/* Deriv AI v5.9.1 — Gemini chat with a local fallback. Loaded by shell.js; replaces wireAI at runtime.
+/* Deriv AI v5.10.1 — Gemini chat, alerts, and a local fallback. Loaded by shell.js; replaces wireAI at runtime.
  * Read-only: live ticks already on the page, Technicals summary, core.js multi-timeframe S/R + swing Fib,
  * and GET /api/status, /api/stats, /api/history. Never starts, stops, or changes bots. */
 (function (root) {
   'use strict';
 
-  const VERSION = '5.9.1';
+  const VERSION = '5.10.1';
   const V25 = '1HZ25V';
   const OFF = 3 * 3600; // used only to bucket hours; never shown
   const TFS = ['1d', '4h', '1h', '15m', '5m', '1m'];
@@ -376,20 +376,51 @@
 
   try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = VERSION; } catch (e) { }
 
-  const CSS = '#viewAi .ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}' +
-    '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
-    '#viewAi .ai-chip:active{transform:scale(.97)}' +
+  const CSS = '' +
+    '#viewAi .page-title{display:flex;align-items:center;gap:8px}' +
+    '#viewAi .ai-orb{--ai:var(--ai-accent,#ff3b5c);position:relative;width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6f8,var(--ai) 55%,#c0123a 100%);box-shadow:0 0 0 2px color-mix(in srgb,var(--ai) 35%,transparent),0 0 14px color-mix(in srgb,var(--ai) 55%,transparent);animation:aiBreathe 2.8s ease-in-out infinite;transform:translateZ(0)}' +
+    '#viewAi .ai-orb i{position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,transparent 70%);opacity:.85}' +
+    '#viewAi .ai-orb.thinking{animation:aiThink 1.05s ease-in-out infinite}' +
+    '#viewAi .ai-shell{position:relative}' +
+    '#viewAi .ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}' +
+    '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease}' +
+    '#viewAi .ai-chip:hover{transform:translateY(-1px);border-color:color-mix(in srgb,#ff3b5c 45%,var(--line2,#2a3a50));box-shadow:0 4px 12px rgba(255,59,92,.12)}' +
+    '#viewAi .ai-chip:active{transform:scale(.96)}' +
     '#viewAi .ai-input-row{gap:6px}' +
     '#viewAi .ai-input-row input{padding:8px 10px;font-size:13px;border-radius:10px}' +
     '#viewAi .ai-input-row button{padding:8px 12px;font-size:13px;font-weight:700;border-radius:10px}' +
-    '#viewAi .ai-chat{min-height:200px;max-height:52vh;padding:10px;border-radius:14px}' +
-    '#viewAi .ai-bubble{padding:8px 10px;font-size:13px;line-height:1.45;border-radius:12px;white-space:pre-wrap;max-width:92%}' +
-    '#viewAi .ai-bubble.pending{opacity:.7}' +
+    '#viewAi .ai-chat{min-height:200px;max-height:52vh;padding:10px;border-radius:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--bg2,#121826) 88%,transparent),color-mix(in srgb,var(--bg3,#0c111b) 92%,transparent));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--line2,#2a3a50) 80%,transparent);scroll-behavior:smooth}' +
+    '#viewAi .ai-bubble{padding:8px 11px;font-size:13px;line-height:1.45;border-radius:14px;white-space:pre-wrap;max-width:92%;transform-origin:0 80%}' +
+    '#viewAi .ai-bubble.bot{background:linear-gradient(165deg,color-mix(in srgb,#ff3b5c 16%,var(--bg4,#1a2435)),var(--bg4,#1a2435) 70%);border:1px solid color-mix(in srgb,#ff3b5c 28%,var(--line2,#2a3a50));box-shadow:0 6px 16px rgba(0,0,0,.16)}' +
+    '#viewAi .ai-bubble.user{background:var(--bg3,#0c111b);border:1px solid var(--line2,#2a3a50);margin-left:auto;transform-origin:100% 80%}' +
+    '#viewAi .ai-bubble.in{animation:aiIn .45s cubic-bezier(.16,1.1,.3,1) both}' +
+    '#viewAi .ai-bubble.pending{opacity:.85}' +
     '#viewAi .ai-typing{display:inline-flex;gap:4px;align-items:center;height:12px;padding:2px 0}' +
     '#viewAi .ai-typing i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.35;animation:aiType 1s ease-in-out infinite}' +
     '#viewAi .ai-typing i:nth-child(2){animation-delay:.15s}' +
     '#viewAi .ai-typing i:nth-child(3){animation-delay:.3s}' +
-    '@keyframes aiType{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}';
+    '#viewAi .ai-alerts{display:none;margin:0 0 8px;padding:6px 8px;border-radius:12px;border:1px solid color-mix(in srgb,#ff3b5c 22%,var(--line2,#2a3a50));background:color-mix(in srgb,var(--bg3,#0c111b) 90%,#ff3b5c 6%)}' +
+    '#viewAi .ai-alerts.show{display:block}' +
+    '#viewAi .ai-alerts-h{font:700 10px/1 system-ui,-apple-system,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#7a8ba3);margin:0 0 5px}' +
+    '#viewAi .ai-alert{display:flex;align-items:center;gap:6px;padding:5px 2px;font:600 11.5px/1.25 system-ui,-apple-system,sans-serif;color:var(--text2,#c5d0e0)}' +
+    '#viewAi .ai-alert.in{animation:aiPop .4s cubic-bezier(.16,1.2,.3,1)}' +
+    '#viewAi .ai-alert.fired{animation:aiFired .9s ease;color:var(--text,#e8edf5)}' +
+    '#viewAi .ai-alert span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '#viewAi .ai-alert button{appearance:none;flex:0 0 22px;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted,#7a8ba3);font:700 14px/22px system-ui;cursor:pointer}' +
+    '#viewAi .ai-alert button:active{transform:scale(.9);color:#ff3b5c}' +
+    'body.theme-light #viewAi .ai-chat{background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(248,250,252,.92));border-color:#e2e8f0}' +
+    'body.theme-light #viewAi .ai-bubble.bot{background:linear-gradient(165deg,#fff1f4,#fff);border-color:#fecdd3;box-shadow:0 6px 16px rgba(15,23,42,.06);color:#0f172a}' +
+    'body.theme-light #viewAi .ai-bubble.user{background:#f8fafc;border-color:#e2e8f0;color:#0f172a}' +
+    'body.theme-light #viewAi .ai-chip{background:#fff;color:#334155;border-color:#e2e8f0}' +
+    'body.theme-light #viewAi .ai-alerts{background:#fff7f8;border-color:#fecdd3}' +
+    'body.theme-light #viewAi .ai-alert{color:#334155}' +
+    '@keyframes aiBreathe{0%,100%{transform:scale(1);box-shadow:0 0 0 2px color-mix(in srgb,#ff3b5c 30%,transparent),0 0 12px color-mix(in srgb,#ff3b5c 45%,transparent)}50%{transform:scale(1.08);box-shadow:0 0 0 3px color-mix(in srgb,#ff3b5c 22%,transparent),0 0 18px color-mix(in srgb,#ff3b5c 70%,transparent)}}' +
+    '@keyframes aiThink{0%,100%{transform:scale(.96);filter:brightness(1)}50%{transform:scale(1.14);filter:brightness(1.2)}}' +
+    '@keyframes aiIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}' +
+    '@keyframes aiType{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}' +
+    '@keyframes aiPop{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}' +
+    '@keyframes aiFired{0%{box-shadow:none}30%{box-shadow:0 0 0 4px color-mix(in srgb,#ff3b5c 30%,transparent)}100%{box-shadow:none}}' +
+    '@media (prefers-reduced-motion:reduce){#viewAi .ai-orb,#viewAi .ai-orb.thinking,#viewAi .ai-bubble.in,#viewAi .ai-alert.in,#viewAi .ai-alert.fired,#viewAi .ai-typing i{animation:none!important}#viewAi .ai-chat{scroll-behavior:auto}#viewAi .ai-chip{transition:none}}';
 
   let coreP = null, snapCache = { at: 0, symbol: '', data: null }, atsCache = { at: 0, data: null };
 
@@ -499,11 +530,34 @@
     const q = String(question || '').trim();
     return /^(hey|hi|hello|yo|sup|salaam|salam|what's up|whats up|how are you|how's it going|can you dance|sing(?: for me)?|tell me a joke|thanks|thank you|ok|okay|cool|lol|haha)[\s!?.]*$/i.test(q);
   }
+  function symbolFromQuestion(q) {
+    const s = String(q || '');
+    const rows = [
+      [/v\s*10\s*\(?\s*1s\s*\)?|1hz10v/i, '1HZ10V', 'V10 (1s)'],
+      [/v\s*25\s*\(?\s*1s\s*\)?|1hz25v/i, '1HZ25V', 'V25 (1s)'],
+      [/v\s*50\s*\(?\s*1s\s*\)?|1hz50v/i, '1HZ50V', 'V50 (1s)'],
+      [/v\s*75\s*\(?\s*1s\s*\)?|1hz75v/i, '1HZ75V', 'V75 (1s)'],
+      [/v\s*100\s*\(?\s*1s\s*\)?|1hz100v/i, '1HZ100V', 'V100 (1s)'],
+      [/\bv\s*10\b|r_10/i, 'R_10', 'V10'],
+      [/\bv\s*25\b|r_25/i, 'R_25', 'V25'],
+      [/\bv\s*50\b|r_50/i, 'R_50', 'V50'],
+      [/\bv\s*75\b|r_75/i, 'R_75', 'V75'],
+      [/\bv\s*100\b|r_100/i, 'R_100', 'V100'],
+      [/jump\s*10|jd10/i, 'JD10', 'Jump 10'],
+      [/jump\s*25|jd25/i, 'JD25', 'Jump 25'],
+      [/jump\s*50|jd50/i, 'JD50', 'Jump 50'],
+      [/jump\s*75|jd75/i, 'JD75', 'Jump 75'],
+      [/jump\s*100|jd100/i, 'JD100', 'Jump 100']
+    ];
+    for (const row of rows) if (row[0].test(s)) return { symbol: row[1], name: row[2] };
+    return null;
+  }
   async function packContext(kind, question) {
     if (isCasualAsk(kind, question)) return { casual: true };
-    const wantV25 = kind === 'analyze' || /v25/i.test(question || '');
-    const sym = wantV25 ? V25 : selectedSymbol();
-    const ctx = { symbol: sym, name: shortName(sym, wantV25 ? 'V25 (1s)' : selectedName()) };
+    const named = symbolFromQuestion(question);
+    const wantV25 = !named && (kind === 'analyze' || /v25/i.test(question || ''));
+    const sym = (named && named.symbol) || (wantV25 ? V25 : selectedSymbol());
+    const ctx = { symbol: sym, name: (named && named.name) || shortName(sym, wantV25 ? 'V25 (1s)' : selectedName()) };
     if (sameSymbol(sym)) {
       const d = liveDigits(sym);
       if (d) {
@@ -663,6 +717,105 @@
       (row || chat).parentNode.insertBefore(chips, row || chat.nextSibling);
     }
 
+    const title = document.querySelector('#viewAi .page-title');
+    if (title && !title.querySelector('.ai-orb')) {
+      const orb = document.createElement('span');
+      orb.className = 'ai-orb';
+      orb.setAttribute('aria-hidden', 'true');
+      orb.innerHTML = '<i></i>';
+      title.appendChild(orb);
+    }
+    function setThinking(on) {
+      const orb = document.querySelector('#viewAi .ai-orb');
+      if (orb) orb.classList.toggle('thinking', !!on);
+    }
+    function reduceMotion() {
+      try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+    }
+    function nearBottom(el) { return (el.scrollHeight - el.scrollTop - el.clientHeight) < 48; }
+    function smoothToBottom() {
+      if (nearBottom(chat) || chat.dataset.lock !== '1') chat.scrollTop = chat.scrollHeight;
+    }
+
+    let alertBox = document.getElementById('aiAlerts');
+    if (!alertBox) {
+      alertBox = document.createElement('div');
+      alertBox.id = 'aiAlerts';
+      alertBox.className = 'ai-alerts';
+      alertBox.innerHTML = '<div class="ai-alerts-h">Alerts</div><div class="ai-alerts-list"></div>';
+      const chipsEl = document.getElementById('aiChips');
+      const row = document.querySelector('#viewAi .ai-input-row');
+      (chipsEl || row || chat).parentNode.insertBefore(alertBox, chipsEl || row || chat.nextSibling);
+      alertBox.addEventListener('click', ev => {
+        const btn = ev.target.closest('[data-cancel]');
+        if (!btn) return;
+        ev.preventDefault();
+        cancelAlert(btn.getAttribute('data-cancel'));
+      });
+    }
+    let knownAlerts = {};
+    function alertLine(a) {
+      const bits = [a.name || a.symbol];
+      const kind = a.type === 'retest' ? 'retest' : a.type === 'close' ? 'close' : a.type === 'touch' ? 'touch' : 'cross';
+      bits.push(kind);
+      if (a.label) bits.push(a.label);
+      if (a.level != null) bits.push(String(a.level));
+      if (a.tf && (a.type === 'close' || a.type === 'retest')) bits.push(a.tf);
+      return bits.join(' · ');
+    }
+    function renderAlerts(rows, opts) {
+      const list = alertBox.querySelector('.ai-alerts-list');
+      const items = (rows || []).filter(a => a && a.status === 'active');
+      const fired = (opts && opts.fired) || [];
+      alertBox.classList.toggle('show', items.length > 0 || fired.length > 0);
+      const seen = {};
+      list.innerHTML = '';
+      items.concat(fired).forEach(a => {
+        seen[a.id] = 1;
+        const row = document.createElement('div');
+        const was = knownAlerts[a.id];
+        row.className = 'ai-alert' + (a._fired || (opts && opts.fresh && opts.fresh[a.id] && !was) ? '' : '');
+        if (a._fired) row.classList.add('fired');
+        else if (opts && opts.fresh && opts.fresh[a.id] && !was) row.classList.add('in');
+        const sp = document.createElement('span');
+        sp.textContent = alertLine(a);
+        row.appendChild(sp);
+        if (!a._fired) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('data-cancel', a.id);
+          btn.setAttribute('aria-label', 'Cancel alert');
+          btn.textContent = '×';
+          row.appendChild(btn);
+        }
+        list.appendChild(row);
+      });
+      knownAlerts = seen;
+    }
+    async function loadAlerts(extra) {
+      try {
+        const d = await atsGet('/api/alerts');
+        if (d && d.ok && Array.isArray(d.alerts)) renderAlerts(d.alerts, extra);
+        else if (d && d.noAuth) renderAlerts([], extra);
+      } catch (e) { }
+    }
+    async function cancelAlert(id) {
+      if (!id || !atsKey()) return;
+      try {
+        await fetch(atsBase() + '/api/alerts/cancel', {
+          method: 'POST', cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + atsKey(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: id })
+        });
+      } catch (e) { }
+      loadAlerts();
+    }
+    loadAlerts();
+    setInterval(() => {
+      const view = document.getElementById('viewAi');
+      if (view && !view.hidden && atsKey()) loadAlerts();
+    }, 12000);
+
     if (chat.children.length === 1 && /market assistant|current symbol/i.test(chat.textContent || '')) {
       chat.innerHTML = '';
       addBubble('Hey. Market, zones, your bots — or just talk.', 'bot');
@@ -670,19 +823,35 @@
 
     function addBubble(text, who, pending) {
       const b = document.createElement('div');
-      b.className = 'ai-bubble ' + (who || 'bot') + (pending ? ' pending' : '');
+      b.className = 'ai-bubble ' + (who || 'bot') + (pending ? ' pending' : '') + ' in';
       b.textContent = text;
       chat.appendChild(b);
-      chat.scrollTop = chat.scrollHeight;
+      smoothToBottom();
       return b;
     }
     function addTyping() {
       const b = document.createElement('div');
-      b.className = 'ai-bubble bot pending';
+      b.className = 'ai-bubble bot pending in';
       b.innerHTML = '<span class="ai-typing" aria-label="Thinking"><i></i><i></i><i></i></span>';
       chat.appendChild(b);
-      chat.scrollTop = chat.scrollHeight;
+      smoothToBottom();
       return b;
+    }
+    function revealText(el, text) {
+      const s = String(text || '');
+      if (reduceMotion() || s.length < 12) { el.textContent = s; smoothToBottom(); return Promise.resolve(); }
+      return new Promise(resolve => {
+        let i = 0;
+        const step = () => {
+          const chunk = s.length > 220 ? 5 : s.length > 80 ? 3 : 2;
+          i = Math.min(s.length, i + chunk);
+          el.textContent = s.slice(0, i);
+          smoothToBottom();
+          if (i >= s.length) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
     }
 
     const turns = [];
@@ -694,27 +863,34 @@
       addBubble(q, 'user');
       if (input2) input2.value = '';
       busy = true;
+      setThinking(true);
       const pending = addTyping();
       try {
-        let a = null;
+        let a = null, fresh = null;
         try {
           const ctx = await packContext(k, q);
           const llm = await atsPostAi(turns.concat([{ role: 'user', text: q }]), ctx);
           if (llm && llm.text) a = llm.text;
+          if (llm && Array.isArray(llm.alerts)) fresh = llm.alerts;
         } catch (e) { }
         if (!a) a = await answer(k);
         pending.classList.remove('pending');
         pending.innerHTML = '';
-        pending.textContent = a;
+        await revealText(pending, a);
         turns.push({ role: 'user', text: q }, { role: 'assistant', text: a });
         if (turns.length > 20) turns.splice(0, turns.length - 20);
+        const extra = { fresh: {} };
+        if (fresh) fresh.forEach(x => { if (x && x.id) extra.fresh[x.id] = 1; });
+        if (fresh) renderAlerts(fresh, extra);
+        else await loadAlerts(extra);
       } catch (e) {
         pending.classList.remove('pending');
         pending.innerHTML = '';
         pending.textContent = 'Something went wrong. Try again.';
       } finally {
+        setThinking(false);
         busy = false;
-        chat.scrollTop = chat.scrollHeight;
+        smoothToBottom();
       }
     }
 

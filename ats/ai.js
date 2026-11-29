@@ -1,0 +1,608 @@
+/* Deriv AI v5.8.0 — local market assistant (no LLM). Loaded by shell.js; replaces wireAI at runtime.
+ * Read-only: live ticks already on the page, Technicals summary, core.js multi-timeframe S/R + swing Fib,
+ * and GET /api/status, /api/stats, /api/history. Never starts, stops, or changes bots. */
+(function (root) {
+  'use strict';
+
+  const VERSION = '5.8.0';
+  const V25 = '1HZ25V';
+  const OFF = 3 * 3600; // used only to bucket hours; never shown
+  const TFS = ['1d', '4h', '1h', '15m', '5m', '1m'];
+  const TF_COUNT = { '1d': 180, '4h': 180, '1h': 220, '15m': 220, '5m': 220, '1m': 300 };
+  const CHIPS = [
+    { id: 'analyze', label: 'Analyze V25 now' },
+    { id: 'zones', label: 'Where are the zones' },
+    { id: 'bots', label: 'How are my bots doing' },
+    { id: 'stop', label: 'Should I stop for today' }
+  ];
+  const NAMES = {
+    atsbot: 'ATS Bot', evenodd: 'Even/Odd', overunder: 'Over/Under', matchdiff: 'Matches/Differs',
+    ats: 'Rise/Fall', classic: 'Rise/Fall', mult: 'Multipliers', rf1h: 'Rise/Fall 1H', rf: 'Rise/Fall 1H', analyzer: 'Analyzer'
+  };
+
+  function intent(q) {
+    const s = String(q || '').toLowerCase().trim();
+    if (!s) return null;
+    if (s === 'analyze v25 now' || /analy[sz]e\s*v\s*25|v25\s+now/.test(s)) return 'analyze';
+    if (s === 'should i stop for today' || /should i stop|stop for today|call it (a )?day|done for (the )?day/.test(s)) return 'stop';
+    if (s === 'how are my bots doing' || /(?:how are|how're|how's)\s+my\s+bots?|bots? doing|today['’]?s?\s*(p\/?l|pnl|results?)|win ?rate/.test(s)) return 'bots';
+    if (/(?:last|previous)\s+(trade|deal|contract|order)\b/.test(s)) return 'last_trade';
+    if (/\blast\s+time\b[\s\S]*\b(won|lost|win|loss)\b|\blast\s+(win|won|loss|lost)\b/.test(s)) return 'last_trade';
+    if (/\blast\s+candles?\b/.test(s)) return 'analyze';
+    if (s === 'where are the zones' || /\bzones?\b|support|resistance|\bs\/?r\b|(price\s+)?levels?/.test(s)) return 'zones';
+    if (/\bfib(onacci)?\b|retrac|61\s*\.?\s*8|78\s*\.?\s*6/.test(s)) return 'fib';
+    if (/technicals?|the gauge|\brsi\b|\bmacd\b|moving averages?/.test(s)) return 'tech';
+    if (/\b(last\s+)?digits?\b|most\s+(occur|frequent)|least\s+(occur|frequent)|even\s*(or|\/)\s*odd/.test(s)) return 'digits';
+    if (/rise\s*(or|\/)\s*fall|\brise\b|\bfall\b/.test(s)) return 'rf';
+    if (/\bsignals?\b|\bscan\b/.test(s)) return 'signals';
+    if (/\bprice\b|what market|current\s+(symbol|market|quote)/.test(s)) return 'price';
+    if (/analy[sz]e|overview|brief|what(?:'s| is) the (trend|setup)|should i (buy|sell|trade)|entry/.test(s)) return 'analyze';
+    if (/^(hi|hello|hey|yo|hiya|help|what can you)\b/.test(s)) return 'help';
+    return 'help';
+  }
+
+  function money(n, sign) {
+    if (n == null || !isFinite(+n)) return '—';
+    const v = Math.round(+n * 100) / 100;
+    const body = Math.abs(v).toFixed(2);
+    if (sign) return (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + body;
+    return (v < 0 ? '−' : '') + '$' + body;
+  }
+  function px(v, d) {
+    if (v == null || !isFinite(+v)) return '—';
+    if (d == null) {
+      const a = Math.abs(+v);
+      d = a >= 1000 ? 2 : a >= 100 ? 3 : a >= 1 ? 4 : 5;
+    }
+    return Number(v).toFixed(d);
+  }
+  function txt(id) {
+    const el = typeof document !== 'undefined' && document.getElementById(id);
+    return el ? String(el.textContent || '').trim() : '';
+  }
+  function selectedSymbol() {
+    const el = typeof document !== 'undefined' && document.getElementById('market');
+    return (el && el.value) || V25;
+  }
+  function selectedName() {
+    const el = typeof document !== 'undefined' && document.getElementById('market');
+    const opt = el && el.options && el.options[el.selectedIndex];
+    return (opt && opt.text) || (el && el.value) || 'V25 (1s)';
+  }
+  function shortName(sym, fallback) {
+    const map = { '1HZ25V': 'V25 (1s)', 'R_25': 'V25', '1HZ10V': 'V10 (1s)', 'R_10': 'V10', '1HZ75V': 'V75 (1s)', 'R_75': 'V75', '1HZ50V': 'V50 (1s)', 'R_50': 'V50', '1HZ100V': 'V100 (1s)', 'R_100': 'V100', 'JD10': 'Jump 10' };
+    if (sym && map[sym]) return map[sym];
+    const n = fallback || selectedName();
+    return String(n).replace(/\s+Index$/i, '').replace('Volatility ', 'V');
+  }
+  function sameSymbol(sym) { return selectedSymbol() === sym; }
+  function liveDigits(sym) {
+    if (sym && !sameSymbol(sym)) return null;
+    const last = txt('lastDigit'), most = txt('most'), least = txt('least');
+    const even = txt('evenPct'), odd = txt('oddPct');
+    const rise = txt('risePct'), fall = txt('fallPct');
+    const price = txt('price');
+    const filled = [last, most, least, rise, fall, price].some(v => v && v !== '—');
+    if (!filled) return null;
+    return { last, most, least, even, odd, rise, fall, price };
+  }
+  function dayKey(epoch) {
+    const d = new Date((+epoch + OFF) * 1000);
+    return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  }
+  function hourOf(epoch) { return new Date((+epoch + OFF) * 1000).getUTCHours(); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function swingFib(candles, core) {
+    if (!candles || candles.length < 20 || !core) return null;
+    const { hi, lo } = core.pivots(candles, 3, 3);
+    let high, low, dir;
+    if (hi.length && lo.length) {
+      const lastH = hi[hi.length - 1], lastL = lo[lo.length - 1];
+      high = lastH.price; low = lastL.price;
+      dir = lastH.i > lastL.i ? 'up' : 'down';
+    } else {
+      let hI = 0, lI = 0;
+      for (let i = 1; i < candles.length; i++) {
+        if (+candles[i].high >= +candles[hI].high) hI = i;
+        if (+candles[i].low <= +candles[lI].low) lI = i;
+      }
+      high = +candles[hI].high; low = +candles[lI].low;
+      dir = hI > lI ? 'up' : 'down';
+    }
+    const range = high - low;
+    if (!(range > 0)) return null;
+    const retr = r => dir === 'up' ? high - range * r : low + range * r;
+    return { dir, high, low, r618: retr(0.618), r786: retr(0.786) };
+  }
+  function indecisive(c) {
+    if (!c) return false;
+    const body = Math.abs(+c.close - +c.open), range = +c.high - +c.low;
+    return range > 0 && body / range < 0.25;
+  }
+  function lastClosed(candles) {
+    if (!candles || !candles.length) return null;
+    const last = candles[candles.length - 1];
+    // forming candle: if it's very new, still use it as "last"
+    return last;
+  }
+  function nearLevel(price, level, atr) {
+    if (price == null || level == null || !(atr > 0)) return false;
+    return Math.abs(price - level) <= atr * 0.5;
+  }
+
+  function zoneBrief(candles, core, label, price) {
+    if (!candles || candles.length < 20 || !core) return null;
+    const st = core.structure(candles);
+    const lv = core.srLevels(candles, { max: 6 }) || [];
+    const A = (core.atr(candles) || []).at(-1);
+    const px0 = price != null ? price : +candles[candles.length - 1].close;
+    const sup = lv.filter(x => x.type === 'support').sort((a, b) => b.price - a.price)[0];
+    const res = lv.filter(x => x.type === 'resistance').sort((a, b) => a.price - b.price)[0];
+    const last = lastClosed(candles);
+    return { label, structure: st && st.label, vote: st && st.vote, sup, res, atr: A, price: px0, skip: indecisive(last), last };
+  }
+
+  function byHour(rows, nowSec) {
+    const today = dayKey(nowSec);
+    const done = (rows || []).filter(h => h && h.status !== 'open' && h.profit != null && dayKey(+h.t) === today);
+    const map = new Map();
+    for (const h of done) {
+      const hr = hourOf(+h.t);
+      const o = map.get(hr) || { w: 0, n: 0, pnl: 0 };
+      o.n++; if (+h.profit > 0) o.w++; o.pnl += +h.profit;
+      map.set(hr, o);
+    }
+    const cur = hourOf(nowSec);
+    let best = null;
+    for (const [hr, o] of map) {
+      if (!best || o.w / o.n > best.o.w / best.o.n || (o.w / o.n === best.o.w / best.o.n && o.n > best.o.n)) best = { hr, o };
+    }
+    return { today: done, cur: map.get(cur) || { w: 0, n: 0, pnl: 0 }, curHour: cur, best, n: done.length, w: done.filter(h => +h.profit > 0).length, pnl: done.reduce((s, h) => s + +h.profit, 0) };
+  }
+
+  function pickDay(v) {
+    if (!v) return null;
+    return v.day || v.today || (v.ab && (v.ab.today || v.ab.day)) || null;
+  }
+  function botList(st) {
+    const list = [];
+    const add = (name, v) => {
+      if (!v) return;
+      const day = pickDay(v);
+      const pnl = day && day.pnl != null ? +day.pnl : (day && day.today && day.today.pnl != null ? +day.today.pnl : null);
+      const trades = day && (day.trades != null ? +day.trades : day.n);
+      const wins = day && day.wins != null ? +day.wins : null;
+      list.push({
+        name,
+        running: !!(v.running || v.on),
+        state: (day && day.state) || v.state || v.status || 'idle',
+        reason: (day && (day.reason || day.lock && day.lock.text)) || v.halt_reason || v.msg || null,
+        pnl: Number.isFinite(pnl) ? pnl : null,
+        trades: Number.isFinite(+trades) ? +trades : null,
+        wins: Number.isFinite(wins) ? wins : null,
+        lock: day && day.lock != null && typeof day.lock !== 'object' ? +day.lock : (day && day.lock && day.lock.target) || null,
+        stop: day && day.stop != null && typeof day.stop !== 'object' ? +day.stop : null
+      });
+    };
+    if (st && st.bots) {
+      for (const id of ['atsbot', 'evenodd', 'overunder', 'matchdiff']) add(NAMES[id] || id, st.bots[id]);
+    }
+    add('Rise/Fall', st && st.classic);
+    if (st && st.mult && (st.mult.active || st.mult.running || (st.mult.day && (st.mult.day.trades || st.mult.day.pnl)))) add('Multipliers', st.mult);
+    if (st && (st.rf || st.rf1h) && ((st.rf && st.rf.running) || (st.rf1h && st.rf1h.running))) add('Rise/Fall 1H', st.rf || st.rf1h);
+    return list;
+  }
+  function botIdOf(h) {
+    return h && (h.bot_id || h.bot || h.strategy || '');
+  }
+  function botLabel(h) {
+    const id = botIdOf(h);
+    return NAMES[id] || NAMES[h && h.strategy] || (id && String(id)) || 'Bot';
+  }
+
+  function helpText() {
+    return 'I can map the market, the zones, and how your bots are doing today. Use a chip, or ask in your own words.\n\nSynthetics have no proven edge — this is a map, not a signal.';
+  }
+
+  function digitsLine(d) {
+    if (!d) return '';
+    const bits = [];
+    if (d.last && d.last !== '—') bits.push('last digit ' + d.last);
+    if (d.most && d.most !== '—' && d.least && d.least !== '—') bits.push('most ' + d.most + ' · least ' + d.least);
+    if (d.even && d.odd) bits.push('even ' + d.even + ' · odd ' + d.odd);
+    return bits.join('\n');
+  }
+  function rfLine(d) {
+    if (!d || (!d.rise && !d.fall)) return '';
+    const r = d.rise || '—', f = d.fall || '—';
+    return 'Rise ' + r + ' · Fall ' + f;
+  }
+
+  function formatZones(symbol, name, briefs, fib, extra) {
+    const lines = [];
+    const top = briefs[0];
+    const price = top && top.price;
+    lines.push(name + (price != null ? '  ' + px(price) : ''));
+    const parts = [];
+    for (const b of briefs) {
+      if (!b || !b.structure) continue;
+      let s = b.label + ' ' + shortStruct(b.structure);
+      if (b.res && nearLevel(b.price, b.res.price, b.atr)) s += ' · under res ' + px(b.res.price);
+      else if (b.sup && nearLevel(b.price, b.sup.price, b.atr)) s += ' · near sup ' + px(b.sup.price);
+      parts.push(s);
+    }
+    if (parts.length) lines.push(parts.join('. ') + '.');
+    const act = actionLine(briefs);
+    if (act) lines.push(act);
+    if (fib) lines.push('Fib 61.8 ' + px(fib.r618) + ' · 78.6 ' + px(fib.r786) + ' (from ' + px(fib.low) + '→' + px(fib.high) + ').');
+    if (extra) lines.push(extra);
+    return lines.filter(Boolean).join('\n\n');
+  }
+  function shortStruct(label) {
+    if (/HH\/HL/.test(label)) return 'up (HH/HL)';
+    if (/LH\/LL/.test(label)) return 'down (LH/LL)';
+    if (/HH\/LL/.test(label)) return 'expanding';
+    if (/LH\/HL/.test(label)) return 'contracting';
+    return label || '—';
+  }
+  function actionLine(briefs) {
+    // Prefer 1h / 15m / 5m for the action
+    const order = ['1h', '15m', '5m', '4h', '1d', '1m'];
+    const by = {};
+    for (const b of briefs) if (b) by[b.label] = b;
+    for (const k of order) {
+      const b = by[k];
+      if (!b) continue;
+      if (b.skip && (k === '5m' || k === '15m' || k === '1m')) {
+        return 'Last ' + k + ' candle is indecisive — skip.';
+      }
+      if (b.res && nearLevel(b.price, b.res.price, b.atr)) {
+        if (b.price > b.res.price) return 'Broke ' + k + ' resistance ' + px(b.res.price) + ' — wait for a retest.';
+        return 'At ' + k + ' resistance ' + px(b.res.price) + '. Wait for a break and retest.';
+      }
+      if (b.sup && nearLevel(b.price, b.sup.price, b.atr)) {
+        if (b.price < b.sup.price) return 'Lost ' + k + ' support ' + px(b.sup.price) + ' — wait for a retest.';
+        return 'At ' + k + ' support ' + px(b.sup.price) + '. Wait for a break and retest.';
+      }
+    }
+    return '';
+  }
+
+  function formatAnalyze(symbol, name, briefs, fib, techLine, digits) {
+    const body = formatZones(symbol, name, briefs, fib, techLine);
+    const d = [];
+    const rf = rfLine(digits);
+    const dg = digitsLine(digits);
+    if (rf) d.push(rf);
+    if (dg) d.push(dg);
+    const bits = [body];
+    if (d.length) bits.push(d.join('\n'));
+    bits.push('Synthetics have no proven edge — treat this as a map, not a signal.');
+    return bits.filter(Boolean).join('\n\n');
+  }
+
+  function formatBots(list, hours, last) {
+    if (!list.length && !(hours && hours.n)) return 'No bot data yet today. Sign in if this stays empty.';
+    const lines = [];
+    const active = list.filter(b => b.running || (b.trades && b.trades > 0) || (b.pnl != null && b.pnl !== 0) || /lock|stop|halt/i.test(String(b.state || '')));
+    const show = active.length ? active : list;
+    if (!show.length) lines.push('No bots ran today.');
+    for (const b of show) {
+      const bits = [b.name];
+      if (b.running) bits.push('running');
+      else if (/lock/i.test(String(b.state))) bits.push('locked');
+      else if (/stop|halt/i.test(String(b.state))) bits.push('stopped');
+      if (b.pnl != null) bits.push(money(b.pnl, true));
+      if (b.trades != null && b.trades > 0) {
+        const w = b.wins != null ? b.wins : null;
+        const l = w != null ? Math.max(0, b.trades - w) : null;
+        bits.push(w != null ? (w + 'W/' + l + 'L') : (b.trades + ' trades'));
+      }
+      lines.push(bits.join(' · '));
+    }
+    if (hours && hours.n) {
+      const c = hours.cur;
+      const hr = pad(hours.curHour) + ':00';
+      if (c.n) lines.push('This hour (' + hr + ') ' + c.w + 'W/' + (c.n - c.w) + 'L · ' + money(c.pnl, true) + '.');
+      else lines.push('No trades this hour (' + hr + ').');
+      if (hours.best && hours.best.o.n >= 3 && hours.best.hr !== hours.curHour) {
+        lines.push('Best hour ' + pad(hours.best.hr) + ':00 ' + hours.best.o.w + '/' + hours.best.o.n + '.');
+      }
+    }
+    if (last) lines.push('Last trade: ' + last);
+    return lines.join('\n');
+  }
+
+  function formatStop(list, hours) {
+    const ran = (list || []).filter(b => b.running || (b.trades && b.trades > 0) || (b.pnl != null && b.pnl !== 0) || /lock|stop|halt/i.test(String(b.state || '')));
+    if (!ran.length && !(hours && hours.n)) return 'No bot trades today, so there is nothing to stop.';
+    const locked = ran.filter(b => /lock/i.test(String(b.state)));
+    const stopped = ran.filter(b => /stop|halt/i.test(String(b.state)));
+    const lines = [];
+    if (locked.length) {
+      lines.push(locked.map(b => b.name + ' is already locked' + (b.pnl != null ? ' at ' + money(b.pnl, true) : '') + '.').join(' '));
+      lines.push('Sit it out.');
+    } else if (stopped.length && stopped.length === ran.length) {
+      lines.push(stopped.map(b => b.name + ' is stopped' + (b.pnl != null ? ' at ' + money(b.pnl, true) : '') + '.').join(' '));
+    } else {
+      const totalP = ran.reduce((s, b) => s + (b.pnl || 0), 0);
+      const totalT = ran.reduce((s, b) => s + (b.trades || 0), 0);
+      const totalW = ran.reduce((s, b) => s + (b.wins || 0), 0);
+      const nearLock = ran.find(b => b.lock != null && b.pnl != null && b.lock > 0 && b.pnl >= b.lock * 0.7);
+      const nearStop = ran.find(b => b.stop != null && b.pnl != null && b.stop < 0 && b.pnl <= b.stop * 0.7);
+      const red = totalP < 0;
+      if (nearLock) {
+        lines.push(nearLock.name + ' is at ' + money(nearLock.pnl, true) + ' of a ' + money(nearLock.lock, true) + ' lock' +
+          (nearLock.wins != null ? ' · ' + nearLock.wins + 'W/' + Math.max(0, (nearLock.trades || 0) - nearLock.wins) + 'L' : '') + '.');
+        lines.push('Close enough — no need to squeeze the last cents.');
+      } else if (nearStop || (red && hours && hours.cur && hours.cur.n >= 3 && hours.cur.w / hours.cur.n <= 0.35)) {
+        lines.push('Today ' + money(totalP, true) + (totalT ? ' · ' + totalW + 'W/' + Math.max(0, totalT - totalW) + 'L' : '') +
+          (nearStop && nearStop.stop != null ? ', stop ' + money(nearStop.stop, true) : '') + '.');
+        lines.push('Stopping is reasonable.');
+      } else {
+        lines.push('Today ' + money(hours && hours.n ? hours.pnl : totalP, true) +
+          (totalT ? ' · ' + totalW + 'W/' + Math.max(0, totalT - totalW) + 'L' : '') + '. Not at a lock or stop yet.');
+      }
+    }
+    lines.push('Synthetics have no proven edge — protecting the day is a valid call.');
+    return lines.join('\n\n');
+  }
+
+  function formatLastTrade(row) {
+    if (!row) return 'No settled trades in history.';
+    const won = +row.profit > 0;
+    const name = botLabel(row);
+    const sym = shortName(row.symbol || row.underlying_symbol, row.symbol);
+    const side = row.label || row.dir || row.contract_type || '';
+    return name + (won ? ' won ' : ' lost ') + money(row.profit, true) + (sym ? ' on ' + sym : '') + (side && !/^\d+$/.test(side) ? ' · ' + side : '') + '.';
+  }
+
+  const api = { VERSION, intent, swingFib, indecisive, byHour, botList, formatAnalyze, formatZones, formatBots, formatStop, formatLastTrade, helpText, money, px, shortStruct, actionLine };
+
+  if (typeof document === 'undefined') {
+    if (typeof module !== 'undefined' && module.exports) module.exports = api;
+    root.DerivAI = api;
+    return;
+  }
+
+  if (window.__atsAI) return;
+  window.__atsAI = 1;
+  window.DerivAI = api;
+
+  try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = VERSION; } catch (e) { }
+
+  const CSS = '#viewAi .ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}' +
+    '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '#viewAi .ai-chip:active{transform:scale(.97)}' +
+    '#viewAi .ai-input-row{gap:6px}' +
+    '#viewAi .ai-input-row input{padding:8px 10px;font-size:13px;border-radius:10px}' +
+    '#viewAi .ai-input-row button{padding:8px 12px;font-size:13px;font-weight:700;border-radius:10px}' +
+    '#viewAi .ai-chat{min-height:200px;max-height:52vh;padding:10px;border-radius:14px}' +
+    '#viewAi .ai-bubble{padding:8px 10px;font-size:13px;line-height:1.45;border-radius:12px;white-space:pre-wrap;max-width:92%}' +
+    '#viewAi .ai-bubble.pending{opacity:.7}';
+
+  let coreP = null, snapCache = { at: 0, symbol: '', data: null }, atsCache = { at: 0, data: null };
+
+  function ensureCore() {
+    if (window.V25Core) return Promise.resolve(window.V25Core);
+    if (coreP) return coreP;
+    coreP = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = './shared/core.js?v=1';
+      s.onload = () => window.V25Core ? res(window.V25Core) : rej(new Error('core missing'));
+      s.onerror = () => rej(new Error('core failed'));
+      document.head.appendChild(s);
+    }).catch(err => { coreP = null; throw err; });
+    return coreP;
+  }
+
+  async function mtf(symbol) {
+    if (snapCache.data && snapCache.symbol === symbol && Date.now() - snapCache.at < 25000) return snapCache.data;
+    const C = await ensureCore();
+    const client = new C.DerivClient();
+    await client.connect();
+    try {
+      const out = {};
+      for (const tf of TFS) out[tf] = await client.candles(symbol, tf, TF_COUNT[tf]);
+      snapCache = { at: Date.now(), symbol, data: out };
+      return out;
+    } finally {
+      try { client.close(); } catch (e) { }
+    }
+  }
+
+  function atsKey() { try { return localStorage.getItem('ats.server.key') || ''; } catch (e) { return ''; } }
+  function atsBase() { try { return (localStorage.getItem('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, ''); } catch (e) { return 'https://ats.2-29-170-227.sslip.io'; } }
+  async function atsGet(path) {
+    const key = atsKey();
+    if (!key) return { noAuth: true };
+    const r = await fetch(atsBase() + path, { cache: 'no-store', headers: { Authorization: 'Bearer ' + key } });
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d) return { error: true, status: r.status };
+    return d;
+  }
+  async function atsBundle() {
+    if (atsCache.data && Date.now() - atsCache.at < 15000) return atsCache.data;
+    if (!atsKey()) return { noAuth: true };
+    const [status, stats, history] = await Promise.all([
+      atsGet('/api/status'),
+      atsGet('/api/stats'),
+      atsGet('/api/history?limit=1500')
+    ]);
+    if (status.noAuth || stats.noAuth || history.noAuth) return { noAuth: true };
+    if (status.error && stats.error && history.error) return { error: true };
+    const data = { status: status.error ? null : status, stats: stats.error ? null : stats, history: history.error ? null : history };
+    atsCache = { at: Date.now(), data };
+    return data;
+  }
+
+  function techLineFromDom(symbol) {
+    if (symbol && !sameSymbol(symbol)) return '';
+    const act = txt('overviewAction') || txt('summaryAction');
+    const buy = txt('sumBuy'), sell = txt('sumSell'), neu = txt('sumNeu');
+    if (!act || act === 'Neutral' && buy === '0' && sell === '0') {
+      if (!act) return '';
+      if (buy === '0' && sell === '0' && (neu === '0' || !neu)) return '';
+    }
+    let s = 'Technicals: ' + act;
+    if (buy || sell) s += ' (buy ' + (buy || '0') + ' / sell ' + (sell || '0') + ')';
+    return s;
+  }
+
+  function briefsFrom(mtfData, core, price) {
+    const out = [];
+    for (const tf of ['1d', '4h', '1h', '15m', '5m']) {
+      const c = mtfData[tf];
+      if (!c || c.length < 20) continue;
+      const b = zoneBrief(c, core, tf, price);
+      if (b) out.push(b);
+    }
+    return out;
+  }
+
+  async function answer(kind, symbol) {
+    const sym = symbol || (kind === 'analyze' ? V25 : selectedSymbol());
+    const name = shortName(sym, kind === 'analyze' ? 'V25 (1s)' : selectedName());
+
+    if (kind === 'help') return helpText();
+
+    if (kind === 'digits') {
+      const d = liveDigits(selectedSymbol());
+      if (!d) return 'Digit stats are still loading on Home. Open Home once, then ask again.';
+      return (shortName(selectedSymbol()) + '\n' + (digitsLine(d) || 'No digit counts yet.')).trim();
+    }
+    if (kind === 'rf') {
+      const d = liveDigits(selectedSymbol());
+      if (!d || (!d.rise && !d.fall)) return 'Rise/Fall stats are still loading on Home.';
+      return shortName(selectedSymbol()) + '\n' + rfLine(d);
+    }
+    if (kind === 'price') {
+      const d = liveDigits(selectedSymbol());
+      return selectedName() + ' is at ' + ((d && d.price) || txt('price') || '—') + '.';
+    }
+    if (kind === 'signals') {
+      const over = txt('ouMostOverName'), under = txt('ouMostUnderName');
+      if (!over && !under) return 'No Over/Under scan yet. Open Deriv Bots to let the scan run.';
+      return 'Over: ' + (over || '—') + '.\nUnder: ' + (under || '—') + '.';
+    }
+
+    if (kind === 'bots' || kind === 'stop' || kind === 'last_trade') {
+      const bun = await atsBundle();
+      if (bun.noAuth) return 'Sign in to ATS to see today’s bot results.';
+      if (bun.error) return 'Can’t reach the server right now.';
+      const st = bun.status || {};
+      const rows = (bun.history && (bun.history.rows || bun.history.trades || bun.history.history)) || [];
+      const hours = byHour(rows, Math.floor(Date.now() / 1000));
+      const list = botList(st);
+      const settled = rows.filter(h => h && h.status !== 'open' && h.profit != null).sort((a, b) => +b.t - +a.t);
+      const last = settled[0] ? formatLastTrade(settled[0]) : '';
+      if (kind === 'last_trade') return last || 'No settled trades in history.';
+      if (kind === 'stop') return formatStop(list, hours);
+      return formatBots(list, hours, last);
+    }
+
+    // market map: analyze / zones / fib / tech
+    const C = await ensureCore();
+    let data;
+    try { data = await mtf(sym); }
+    catch (e) { return 'Couldn’t load candles for ' + name + ' just now. Try again in a moment.'; }
+    const closes = (data['5m'] || data['1m'] || data['1h'] || []);
+    const price = sameSymbol(sym) && txt('price') && txt('price') !== '—' ? parseFloat(txt('price').replace(/,/g, '')) : (closes.length ? +closes[closes.length - 1].close : null);
+    const briefs = briefsFrom(data, C, Number.isFinite(price) ? price : null);
+    if (!briefs.length) return 'Not enough candles yet for ' + name + '.';
+    const fibSrc = data['1h'] || data['15m'] || data['5m'];
+    const fib = swingFib(fibSrc, C);
+    if (kind === 'fib') {
+      if (!fib) return 'No clear swing yet for Fib 61.8 / 78.6 on ' + name + '.';
+      return name + (price != null ? '  ' + px(price) : '') + '\n\nFib 61.8 ' + px(fib.r618) + ' · 78.6 ' + px(fib.r786) + ' (from ' + px(fib.low) + '→' + px(fib.high) + ', last ' + fib.dir + ' swing).';
+    }
+    const tech = techLineFromDom(sym);
+    if (kind === 'tech') {
+      return (tech ? tech + '\n\n' : '') + formatZones(sym, name, briefs, null, '') + (tech ? '' : '\n\nTechnicals on the Technicals page still need a moment to fill.');
+    }
+    if (kind === 'zones') return formatZones(sym, name, briefs, fib, '');
+    return formatAnalyze(sym, name, briefs, fib, tech, liveDigits(sym));
+  }
+
+  function boot() {
+    const chat = document.getElementById('aiChat');
+    const send = document.getElementById('aiSend');
+    const input = document.getElementById('aiInput');
+    const shell = document.querySelector('#viewAi .ai-shell') || (chat && chat.parentNode);
+    if (!chat || !send || !input || !shell) return;
+
+    const st = document.createElement('style');
+    st.textContent = CSS;
+    document.head.appendChild(st);
+
+    // Drop the old wireAI handlers.
+    const send2 = send.cloneNode(true);
+    const input2 = input.cloneNode(true);
+    send.parentNode.replaceChild(send2, send);
+    input.parentNode.replaceChild(input2, input);
+
+    if (!document.getElementById('aiChips')) {
+      const chips = document.createElement('div');
+      chips.className = 'ai-chips';
+      chips.id = 'aiChips';
+      CHIPS.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ai-chip';
+        b.dataset.intent = c.id;
+        b.textContent = c.label;
+        chips.appendChild(b);
+      });
+      const row = document.querySelector('#viewAi .ai-input-row');
+      (row || chat).parentNode.insertBefore(chips, row || chat.nextSibling);
+    }
+
+    if (chat.children.length === 1 && /market assistant|current symbol/i.test(chat.textContent || '')) {
+      chat.innerHTML = '';
+      addBubble('Ask about the market, the zones, or your bots.', 'bot');
+    }
+
+    function addBubble(text, who, pending) {
+      const b = document.createElement('div');
+      b.className = 'ai-bubble ' + (who || 'bot') + (pending ? ' pending' : '');
+      b.textContent = text;
+      chat.appendChild(b);
+      chat.scrollTop = chat.scrollHeight;
+      return b;
+    }
+
+    let busy = false;
+    async function ask(text, kind) {
+      const q = String(text || '').trim();
+      if (!q || busy) return;
+      const k = kind || intent(q) || 'help';
+      addBubble(q, 'user');
+      if (input2) input2.value = '';
+      busy = true;
+      const pending = addBubble('…', 'bot', true);
+      try {
+        const a = await answer(k);
+        pending.classList.remove('pending');
+        pending.textContent = a;
+      } catch (e) {
+        pending.classList.remove('pending');
+        pending.textContent = 'Something went wrong. Try again.';
+      } finally {
+        busy = false;
+        chat.scrollTop = chat.scrollHeight;
+      }
+    }
+
+    send2.addEventListener('click', () => ask(input2.value));
+    input2.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ask(input2.value); } });
+    const chips = document.getElementById('aiChips');
+    if (chips) chips.addEventListener('click', e => {
+      const b = e.target.closest('.ai-chip');
+      if (b) ask(b.textContent, b.dataset.intent);
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})(typeof window !== 'undefined' ? window : globalThis);

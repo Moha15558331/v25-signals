@@ -254,3 +254,6 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
 
 // Technicals fixes (v5.7.0): pivots, gauge labels, smoothing, auto refresh — see technicals.js
 (() => { const t = document.createElement('script'); t.src = './technicals.js?v=1'; document.body.appendChild(t); })();
+
+// Deriv AI (v5.8.0): local assistant — see ai.js
+if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=1'; document.body.appendChild(a); }

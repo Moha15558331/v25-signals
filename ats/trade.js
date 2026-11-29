@@ -1,4 +1,4 @@
-/* Deriv Analyzer · manual Trade (v5.x): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
+/* Deriv Analyzer · manual Trade (v5.11.0): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
  * Same account as the wallet pill (Demo, Sim on Demo, or Real only after the user switches the pill to Real).
  * Demo sockets go through the Sim hook in shell.js: stakes the sim can't cover are blocked, settled P/L is recorded. */
 (() => {
@@ -124,7 +124,7 @@
     S.visible = true; sync(); refresh(true);
   }
   window.showView = function (id) { if (id === 'viewTrade') return showTrade(); view.hidden = true; view.classList.remove('active'); item.classList.remove('active'); S.visible = false; return prevShow.apply(this, arguments); };
-  item.addEventListener('click', showTrade);
+  item.addEventListener('click', () => window.showView('viewTrade'));
   menu.querySelectorAll('.app-menu-item[data-view]').forEach(b => b.addEventListener('click', () => { view.hidden = true; S.visible = false; item.classList.remove('active'); }));
 
   /* ---------- form ---------- */
@@ -254,7 +254,9 @@
     $('trHist').innerHTML = l.length ? l.map(h => `<div class="tr-row"><span><b>${esc(h.name)}</b> · ${esc(h.sym)}${h.mode === 'real' ? ' · REAL' : ''}</span><span class="${h.pl >= 0 ? 'up' : 'dn'}">${money(h.pl)}</span></div>`).join('') : '<div class="tr-empty">No trades yet</div>';
   }
   renderHist(); sync();
-  const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.10.0'; } catch (e) { } };
-  setV(); setTimeout(setV, 1500); setTimeout(setV, 5000);
+  const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.11.0'; } catch (e) { } };
+  setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerTrade = { show: showTrade, state: S };
+  // Charts page (v5.11.0) — see charts.js
+  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=1'; document.body.appendChild(c); }
 })();

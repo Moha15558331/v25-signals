@@ -1,4 +1,4 @@
-/* Deriv Analyzer · manual Trade (v5.12.1): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
+/* Deriv Analyzer · manual Trade (v5.12.2): Rise/Fall, Higher/Lower, Over/Under, Even/Odd, Matches/Differs, Multipliers.
  * Same account as the wallet pill (Demo, Sim on Demo, or Real only after the user switches the pill to Real).
  * Demo sockets go through the Sim hook in shell.js: stakes the sim can't cover are blocked, settled P/L is recorded. */
 (() => {
@@ -87,7 +87,7 @@
   const st = document.createElement('style');
   st.textContent = `
 #viewTrade .page-title{color:var(--text)!important}
-#viewTrade .tr-card.tr-chart{padding:0;overflow:hidden}.tr-cw{height:150px;position:relative}.tr-cw canvas{width:100%;height:100%;display:block;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#viewTrade .tr-card.tr-chart{padding:0;overflow:hidden}.tr-cw{height:176px;position:relative}.tr-cw canvas{width:100%;height:100%;display:block;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tr-an{background:var(--bg3);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:-2px 0 10px}
 .tr-anh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .tr-n{display:flex;gap:4px}.tr-n button{height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text2);font:700 11px inherit;font-family:inherit}.tr-n button.on{border-color:var(--green);color:var(--green);background:var(--green-bg)}
@@ -303,18 +303,25 @@
     const L = document.body.classList.contains('theme-light'), P = L ? { grid: '#e2e8f0', axis: '#64748b', line: '#0f172a', up: '#0f9f6e', dn: '#e11d48', tag: '#0f172a', tagT: '#fff', fill: '15,23,42' } : { grid: '#1e2a3d', axis: '#6b7c93', line: '#f4f7fb', up: '#2ee59d', dn: '#ff5c6c', tag: '#f4f7fb', tagT: '#0b1220', fill: '244,247,251' };
     const pts = TK.q.slice(-(TK.vt || Math.max(S.n, 50))); x.font = '600 10px system-ui, sans-serif';
     if (pts.length < 2) { x.fillStyle = P.axis; x.fillText('Waiting for ticks…', 10, 20); return; }
-    const pad = { l: 8, r: 62, t: 10, b: 10 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
-    let lo = Infinity, hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p.q); hi = Math.max(hi, p.q); } const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
-    const X = i => pad.l + i / (pts.length - 1) * pw, Y = v => pad.t + (hi - v) / (hi - lo) * ph;
-    x.strokeStyle = P.grid; x.lineWidth = 1; x.fillStyle = P.axis;
-    for (let k = 0; k <= 2; k++) { const v = lo + (hi - lo) * (k + 0.5) / 3, y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.fillText(v.toFixed(TK.pip), w - pad.r + 6, y + 3.5); }
+    // fixed right gutter sized to the widest price text, so the live tag never clips; 12% headroom top and bottom
+    const a = pts[pts.length - 1], b = pts[pts.length - 2], TF = '700 10.5px system-ui, sans-serif';
+    let lo = Infinity, hi = -Infinity; for (const p of pts) { lo = Math.min(lo, p.q); hi = Math.max(hi, p.q); }
+    x.font = TF; const tw = Math.ceil(Math.max(x.measureText(hi.toFixed(TK.pip)).width, x.measureText(lo.toFixed(TK.pip)).width, x.measureText(a.q.toFixed(TK.pip)).width)) + 14;
+    const gut = tw + 12, pad = { l: 10, r: gut, t: 14, b: 14 }, pw = w - pad.l - pad.r - 6, ph = h - pad.t - pad.b;
+    const sp = (hi - lo) || Math.abs(hi) * 1e-5 || 1; lo -= sp * 0.12; hi += sp * 0.12;
+    const X = i => pad.l + i / (pts.length - 1) * pw, Y = v => pad.t + (hi - v) / (hi - lo) * ph, gx = w - gut + 6; // gx: left edge of the tag / labels
+    x.strokeStyle = P.grid; x.lineWidth = 1; x.fillStyle = P.axis; x.font = '600 10px system-ui, sans-serif';
+    for (let k = 0; k <= 2; k++) { const v = lo + (hi - lo) * (0.2 + k * 0.3), y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - gut, y); x.stroke(); if (Math.abs(y - Y(a.q)) > 16) x.fillText(v.toFixed(TK.pip), gx + 7, y + 3.5); } // skip a label the live tag would cover
+    x.save(); x.beginPath(); x.rect(0, 0, w - gut, h); x.clip();
     const g = x.createLinearGradient(0, pad.t, 0, h); g.addColorStop(0, `rgba(${P.fill},.16)`); g.addColorStop(1, `rgba(${P.fill},0)`);
     x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(i), Y(p.q)) : x.moveTo(X(i), Y(p.q))); x.lineTo(X(pts.length - 1), h); x.lineTo(X(0), h); x.closePath(); x.fillStyle = g; x.fill();
     x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(X(i), Y(p.q)) : x.moveTo(X(i), Y(p.q))); x.strokeStyle = P.line; x.lineWidth = 1.5; x.lineJoin = 'round'; x.stroke();
-    const a = pts[pts.length - 1], b = pts[pts.length - 2], ly = Y(a.q), lx = X(pts.length - 1);
-    x.fillStyle = a.q >= b.q ? P.up : P.dn; x.beginPath(); x.arc(lx, ly, 3.2, 0, 7); x.fill();
-    x.fillStyle = P.tag; x.beginPath(); x.roundRect ? x.roundRect(w - pad.r + 2, ly - 9, pad.r - 4, 18, 5) : x.rect(w - pad.r + 2, ly - 9, pad.r - 4, 18); x.fill();
-    x.fillStyle = P.tagT; x.font = '700 10.5px system-ui, sans-serif'; x.fillText(a.q.toFixed(TK.pip), w - pad.r + 6, ly + 4);
+    const ly = Y(a.q), lx = X(pts.length - 1);
+    x.strokeStyle = P.axis; x.globalAlpha = .5; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(lx, Math.round(ly) + 0.5); x.lineTo(w - gut, Math.round(ly) + 0.5); x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+    x.fillStyle = a.q >= b.q ? P.up : P.dn; x.beginPath(); x.arc(lx, ly, 3.2, 0, 7); x.fill(); x.restore();
+    const ty = Math.max(4, Math.min(h - 22, ly - 9));
+    x.fillStyle = P.tag; x.beginPath(); x.roundRect ? x.roundRect(gx, ty, tw, 18, 5) : x.rect(gx, ty, tw, 18); x.fill();
+    x.fillStyle = P.tagT; x.font = TF; x.fillText(a.q.toFixed(TK.pip), gx + 7, ty + 13);
     $('trSpot').textContent = a.q.toFixed(TK.pip);
   }
   const pct = (k, n) => n ? Math.round(k / n * 100) : 0;
@@ -357,7 +364,7 @@
   window.addEventListener('resize', paintAll);
   new MutationObserver(paintAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   renderHist(); sync();
-  const VER = '5.12.1', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.2', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } }; // only ever raise it
   setV(); [1500, 5000, 10000, 15000].forEach(t => setTimeout(setV, t));
   try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }

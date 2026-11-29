@@ -195,11 +195,11 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   window.AnalyzerSim = { refresh, state: S };
 })();
 
-/* Header account pill (v5.6): same pill as the ATS header (style.css .acct-pill/.badge/.live-dot/.acct-bal + theme.css colours).
+/* Header account pill (v5.6.1): same pill as the ATS header (style.css .acct-pill/.badge/.live-dot/.acct-bal + theme.css colours).
  * The old wallet button stays hidden underneath and still owns the state and the tap (account / sim panel). */
 (() => {
   const old = document.getElementById('walletPill'), wrap = document.getElementById('walletWrap'); if (!old || !wrap) return;
-  try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.6.0'; } catch (e) { }
+  try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.6.1'; } catch (e) { }
   const st = document.createElement('style');
   st.textContent =
     'body.theme-dark{--ap-s1:#121826;--ap-s3:#1a2435;--ap-line2:#2a3a50;--ap-tx:#e8edf5;--ap-tx2:#a9b6c8;--ap-tx3:#7a8ba3;--ap-up:#2ee59d;--ap-up-bg:rgba(46,229,157,.12);--ap-gold:#fbbf24;--ap-gold-bg:rgba(251,191,36,.13)}' +
@@ -219,7 +219,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'an-pill'; pill.id = 'anPill'; pill.setAttribute('aria-label', 'Account');
   pill.innerHTML = '<span class="badge"><i class="live-dot"></i><span class="an-mode"></span></span><span class="acct-bal"></span><svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
   wrap.insertBefore(pill, old);
-  pill.addEventListener('click', () => old.click());
+  pill.addEventListener('click', e => { e.stopPropagation(); old.click(); }); // outside #walletWrap on home: don't let the page click close the panel
   const badge = pill.querySelector('.badge'), dot = pill.querySelector('.live-dot'), mode = pill.querySelector('.an-mode'), bal = pill.querySelector('.acct-bal');
   function render() {
     const real = old.classList.contains('real'), demo = old.classList.contains('demo'), conn = !real && !demo;
@@ -232,17 +232,21 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   }
   new MutationObserver(render).observe(old, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   render();
-  // line the pill up under the Live indicator (same right edge) on the home header
-  function place() {
-    const s = document.querySelector('#viewHome .status') || document.querySelector('.header .status');
-    if (!wrap.classList.contains('on-home') || !s || !s.offsetParent) { wrap.style.top = ''; wrap.style.right = ''; return; }
-    const r = s.getBoundingClientRect(), base = wrap.offsetParent ? wrap.offsetParent.getBoundingClientRect() : { top: -scrollY, right: innerWidth, left: 0 };
-    const top = Math.round(r.bottom - base.top + 8), right = Math.round((wrap.offsetParent ? base.right : innerWidth) - r.right);
-    if (wrap.style.top !== top + 'px') wrap.style.top = top + 'px';
-    if (wrap.style.right !== right + 'px') wrap.style.right = right + 'px';
+  // Home: the pill lives in the header's right column, under Live (in the page flow, so it never covers the price row).
+  // Other pages: back in the floating wallet corner.
+  const top = document.querySelector('#viewHome .header-top') || document.querySelector('.header-top'), live = top && top.querySelector('.status');
+  let col = null;
+  if (top && live) { col = document.createElement('div'); col.className = 'an-right'; top.insertBefore(col, live); col.appendChild(live); }
+  const st2 = document.createElement('style');
+  st2.textContent = '.header-top{flex-wrap:nowrap!important;align-items:flex-start}.header-top>.brand{flex:1 1 0!important;min-width:0!important}' +
+    '.an-right{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none;margin-left:auto;min-width:0}' +
+    '.an-right .status{margin-left:0!important;max-width:none!important;padding:2px 0!important}.an-right .an-pill{flex:none}';
+  document.head.appendChild(st2);
+  function move() {
+    const home = col && wrap.classList.contains('on-home');
+    if (home && pill.parentNode !== col) col.appendChild(pill);
+    else if (!home && pill.parentNode !== wrap) wrap.insertBefore(pill, old);
   }
-  place(); setTimeout(place, 300); setTimeout(place, 1500);
-  window.addEventListener('resize', place); window.addEventListener('orientationchange', () => setTimeout(place, 300));
-  new MutationObserver(place).observe(wrap, { attributes: true, attributeFilter: ['class'] });
-  document.addEventListener('click', () => setTimeout(place, 80));
+  move(); setTimeout(move, 300);
+  new MutationObserver(move).observe(wrap, { attributes: true, attributeFilter: ['class'] });
 })();

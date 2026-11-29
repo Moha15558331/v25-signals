@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.6';
+const APP_VER = '4.24.7';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.6';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=47', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=48', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -751,11 +751,17 @@ function renderUsers() {
   const el = $('usersList'); if (!el) return;
   const st = R.st;
   if (!st || !st.me || st.me.role !== 'admin') { el.innerHTML = '<div class="row"><div class="l"><b>Admin only</b></div></div>'; return; }
-  if (!R.users) { R.adminUsers().then(d => { R.users = d.users; renderUsers(); }).catch(errToast); el.innerHTML = '<p class="muted" style="padding:12px">Loading…</p>'; return; }
+  if (!R.users) { R.adminUsers().then(d => { R.users = d.users; R.defaults = d.defaults; renderUsers(); }).catch(errToast); el.innerHTML = '<p class="muted" style="padding:12px">Loading…</p>'; return; }
+  const note = $('defaultsNote');
+  if (note) {
+    const def = R.defaults;
+    if (def && def.exists && def.at) note.textContent = 'Last saved as the default · ' + new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(def.at * 1000));
+    else note.textContent = 'New friends start with the built-in defaults until you share yours.';
+  }
   const fmtSeen = t => { if (!t) return 'Never'; const s = Math.max(0, Math.floor(Date.now() / 1000) - t); if (s < 60) return 'Just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + 'h ago'; return fmtT(t, true); };
   el.innerHTML = R.users.map(u => `<div class="row"><div class="l"><b>${esc(u.name)}${u.role === 'admin' ? ' · Admin' : ''}${u.disabled ? ' · Disabled' : ''}</b><small>${u.connected ? 'Connected' : 'Not connected'} · Last seen ${fmtSeen(u.last_seen)}</small></div>${u.role === 'admin' ? '' : `<button type="button" class="btn ${u.disabled ? 'ghost' : 'danger'} sm" data-uid="${esc(u.id)}" data-off="${u.disabled ? '0' : '1'}">${u.disabled ? 'Enable' : 'Disable'}</button>`}</div>`).join('') || '<p class="muted" style="padding:12px">No users yet</p>';
   el.querySelectorAll('[data-uid]').forEach(b => b.onclick = async () => {
-    try { const d = await R.adminDisable(b.dataset.uid, b.dataset.off === '1'); R.users = d.users; renderUsers(); toast({ level: 'info', title: b.dataset.off === '1' ? 'Account disabled' : 'Account enabled' }); }
+    try { const d = await R.adminDisable(b.dataset.uid, b.dataset.off === '1'); R.users = d.users; if (d.defaults) R.defaults = d.defaults; renderUsers(); toast({ level: 'info', title: b.dataset.off === '1' ? 'Account disabled' : 'Account enabled' }); }
     catch (e) { errToast(e); }
   });
 }
@@ -771,6 +777,18 @@ if ($('inviteMake')) $('inviteMake').onclick = async () => {
     $('inviteName').value = '';
     R.users = null; renderUsers();
   } catch (e) { $('usersErr').textContent = e.message; }
+};
+if ($('defaultsPush')) $('defaultsPush').onclick = async () => {
+  if (!(await ask({ title: 'Use your settings for everyone?', text: 'Your current bot settings become the default for new friends, and are copied to everyone who already has an account. They can still change their own afterwards. Account type and tokens are not changed.', ok: 'Use my settings' }))) return;
+  try {
+    const d = await R.act('POST', '/api/admin/user-defaults', { push: true });
+    R.defaults = { exists: true, at: d.summary && d.summary.at, summary: d.summary };
+    const rows = d.pushed || [];
+    const n = rows.filter(x => x.ok).length;
+    const fail = rows.find(x => !x.ok);
+    toast({ level: fail ? 'warn' : 'win', title: fail ? 'Saved, but one update failed' : 'Settings shared', text: rows.length ? `Default saved · updated ${n} friend${n === 1 ? '' : 's'}` : 'Saved as the default for new friends' });
+    R.users = null; renderUsers();
+  } catch (e) { errToast(e); }
 };
 if ($('inviteCopy')) $('inviteCopy').onclick = async () => {
   const url = $('inviteOutUrl').value;

@@ -199,7 +199,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
  * The old wallet button stays hidden underneath and still owns the state and the tap (account / sim panel). */
 (() => {
   const old = document.getElementById('walletPill'), wrap = document.getElementById('walletWrap'); if (!old || !wrap) return;
-  try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.6.1'; } catch (e) { }
+  try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.7.0'; } catch (e) { }
   const st = document.createElement('style');
   st.textContent =
     'body.theme-dark{--ap-s1:#121826;--ap-s3:#1a2435;--ap-line2:#2a3a50;--ap-tx:#e8edf5;--ap-tx2:#a9b6c8;--ap-tx3:#7a8ba3;--ap-up:#2ee59d;--ap-up-bg:rgba(46,229,157,.12);--ap-gold:#fbbf24;--ap-gold-bg:rgba(251,191,36,.13)}' +
@@ -250,3 +250,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   move(); setTimeout(move, 300);
   new MutationObserver(move).observe(wrap, { attributes: true, attributeFilter: ['class'] });
 })();
+
+
+// Technicals fixes (v5.7.0): pivots, gauge labels, smoothing, auto refresh — see technicals.js
+(() => { const t = document.createElement('script'); t.src = './technicals.js?v=1'; document.body.appendChild(t); })();

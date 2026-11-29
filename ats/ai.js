@@ -1,10 +1,10 @@
-/* Deriv AI v5.8.0 — local market assistant (no LLM). Loaded by shell.js; replaces wireAI at runtime.
+/* Deriv AI v5.8.1 — local market assistant (no LLM). Loaded by shell.js; replaces wireAI at runtime.
  * Read-only: live ticks already on the page, Technicals summary, core.js multi-timeframe S/R + swing Fib,
  * and GET /api/status, /api/stats, /api/history. Never starts, stops, or changes bots. */
 (function (root) {
   'use strict';
 
-  const VERSION = '5.8.0';
+  const VERSION = '5.8.1';
   const V25 = '1HZ25V';
   const OFF = 3 * 3600; // used only to bucket hours; never shown
   const TFS = ['1d', '4h', '1h', '15m', '5m', '1m'];
@@ -202,7 +202,7 @@
   }
 
   function helpText() {
-    return 'I can map the market, the zones, and how your bots are doing today. Use a chip, or ask in your own words.\n\nSynthetics have no proven edge — this is a map, not a signal.';
+    return 'I can map the market, the zones, and how your bots are doing today. Use a chip, or ask in your own words.';
   }
 
   function digitsLine(d) {
@@ -278,7 +278,6 @@
     if (dg) d.push(dg);
     const bits = [body];
     if (d.length) bits.push(d.join('\n'));
-    bits.push('Synthetics have no proven edge — treat this as a map, not a signal.');
     return bits.filter(Boolean).join('\n\n');
   }
 
@@ -345,7 +344,6 @@
           (totalT ? ' · ' + totalW + 'W/' + Math.max(0, totalT - totalW) + 'L' : '') + '. Not at a lock or stop yet.');
       }
     }
-    lines.push('Synthetics have no proven edge — protecting the day is a valid call.');
     return lines.join('\n\n');
   }
 

@@ -120,7 +120,7 @@
     endSession(t, end) { const p = this.p;
       this.sesLog.push({ n: this.ses, pnl: this.sesPnl, trades: this.sesTrades, end, t });
       Object.assign(this, { sesPnl: 0, sesTrades: 0, consecLosses: 0, phase: 'differs', step: 0, chainLoss: 0 });
-      if (end === 'sl') { this.dayState = 'stopped'; this.dayReason = `Session −$${(+p.ses_sl).toFixed(2)} stop — no more sessions today`; return true; }
+      if (end === 'sl' && p.ses_sl_ends_day !== false && p.ses_sl_ends_day !== 'false' && p.ses_sl_ends_day !== 0 && p.ses_sl_ends_day !== '0' && p.ses_sl_ends_day !== 'off') { this.dayState = 'stopped'; this.dayReason = `Session −$${(+p.ses_sl).toFixed(2)} stop — no more sessions today`; return true; }
       Object.assign(this, { ses: this.ses + 1, sesUntil: r2(t + Math.max(0, +p.ses_pause || 0)) });
       return this.dayCheck(); }
     sesStopEarly(t) { const prev = this.dayState; this.endSession(t, 'sl');

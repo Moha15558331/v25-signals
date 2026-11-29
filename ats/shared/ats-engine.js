@@ -122,8 +122,9 @@
   const nextMidnight = ep => { const t = ep + 10800; return (Math.floor(t / 86400) + 1) * 86400 - 10800; };
 
   /** Martingale + risk state for one bot run. Session/day stops apply after a trade settles, not by blocking the stake up front.
-   *  When p.ses_on, the session engine is used: a session target starts the 15-min (ses_pause) cool-off and the next session;
-   *  a session stop locks the bot for the rest of the day (no more sessions). Daily lock is day_tp; daily stop is one session stop.
+   *  When p.ses_on, a session target starts the ses_pause cool-off and the next session.
+   *  A session stop locks the day when p.ses_sl_ends_day is not false (the default, used by Rise/Fall and the digit bots).
+   *  When the flag is off (ATS Bot), a session stop also cools off and the next session starts, and the day ends only at day_tp / day_sl (or when all sessions are done).
    *  The run-level session_tp / session_sl are ignored. */
   class BotRun {
     constructor(params, t) {
@@ -180,7 +181,7 @@
     }
     endSession(t, end) { const p = this.p; this.sesLog.push({ n: this.ses, pnl: this.sesPnl, trades: this.sesTrades, end, t });
       Object.assign(this, { sesPnl: 0, sesTrades: 0, consecLosses: 0, step: 0 });
-      if (end === 'sl') { this.dayState = 'stopped'; this.dayReason = `Session −$${(+p.ses_sl).toFixed(2)} stop — no more sessions today`; return true; }
+      if (end === 'sl' && p.ses_sl_ends_day !== false && p.ses_sl_ends_day !== 'false' && p.ses_sl_ends_day !== 0 && p.ses_sl_ends_day !== '0' && p.ses_sl_ends_day !== 'off') { this.dayState = 'stopped'; this.dayReason = `Session −$${(+p.ses_sl).toFixed(2)} stop — no more sessions today`; return true; }
       Object.assign(this, { ses: this.ses + 1, sesUntil: t + Math.max(0, +p.ses_pause || 0) }); return this.dayCheck(); }
     sesStopEarly(t) { this.endSession(t, 'sl');
       if (this.dayState !== 'trading') return { wait: 'day', until: nextMidnight(t), reason: this.dayReason, state: this.dayState };

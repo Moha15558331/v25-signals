@@ -1,10 +1,10 @@
-/* Deriv AI v5.10.1 — Gemini chat, alerts, and a local fallback. Loaded by shell.js; replaces wireAI at runtime.
+/* Deriv AI v5.11.1 — Gemini chat, alerts, and a local fallback. Loaded by shell.js; replaces wireAI at runtime.
  * Read-only: live ticks already on the page, Technicals summary, core.js multi-timeframe S/R + swing Fib,
  * and GET /api/status, /api/stats, /api/history. Never starts, stops, or changes bots. */
 (function (root) {
   'use strict';
 
-  const VERSION = '5.10.1';
+  const VERSION = '5.11.1';
   const V25 = '1HZ25V';
   const OFF = 3 * 3600; // used only to bucket hours; never shown
   const TFS = ['1d', '4h', '1h', '15m', '5m', '1m'];
@@ -374,13 +374,16 @@
   window.__atsAI = 1;
   window.DerivAI = api;
 
-  try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = VERSION; } catch (e) { }
+  try { const setV = () => { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = VERSION; }; setV(); [11000, 13000].forEach(t => setTimeout(setV, t)); } catch (e) { }
 
   const CSS = '' +
     '#viewAi .page-title{display:flex;align-items:center;gap:8px}' +
-    '#viewAi .ai-orb{--ai:var(--ai-accent,#ff3b5c);position:relative;width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6f8,var(--ai) 55%,#c0123a 100%);box-shadow:0 0 0 2px color-mix(in srgb,var(--ai) 35%,transparent),0 0 14px color-mix(in srgb,var(--ai) 55%,transparent);animation:aiBreathe 2.8s ease-in-out infinite;transform:translateZ(0)}' +
-    '#viewAi .ai-orb i{position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,transparent 70%);opacity:.85}' +
-    '#viewAi .ai-orb.thinking{animation:aiThink 1.05s ease-in-out infinite}' +
+    '#viewAi .ai-orb{--ai:var(--green,#2ee59d);position:relative;width:14px;height:14px;flex:0 0 14px;border-radius:50%;background:radial-gradient(circle at 50% 42%,#d9fff0 0%,#7aebc8 45%,#2ee59d 78%,#1aa88a 100%);box-shadow:0 0 0 1px color-mix(in srgb,#2ee59d 16%,transparent),0 0 7px color-mix(in srgb,#2ee59d 22%,transparent);animation:aiBreathe 4s ease-in-out infinite;transform:translateZ(0)}' +
+    '#viewAi .ai-orb i{position:absolute;inset:0;border-radius:50%;background:linear-gradient(125deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,.12) 28%,transparent 52%);opacity:.55;pointer-events:none}' +
+    '#viewAi .ai-orb::after{content:"";position:absolute;top:2px;right:3px;width:2.5px;height:2.5px;border-radius:50%;background:#eafff6;opacity:.28;filter:blur(.2px);animation:aiSpark 4s ease-in-out infinite;pointer-events:none}' +
+    '#viewAi .ai-orb.thinking{animation:aiThink 4s ease-in-out infinite}' +
+    '#viewAi .ai-orb.thinking::after{opacity:.55}' +
+    'body.theme-light #viewAi .ai-orb{background:radial-gradient(circle at 50% 42%,#ecfff8 0%,#6ee7c4 46%,#12b886 80%,#0d9f76 100%);box-shadow:0 0 0 1px color-mix(in srgb,#12b886 22%,transparent),0 0 7px color-mix(in srgb,#12b886 20%,transparent)}' +
     '#viewAi .ai-shell{position:relative}' +
     '#viewAi .ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}' +
     '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease}' +
@@ -414,13 +417,14 @@
     'body.theme-light #viewAi .ai-chip{background:#fff;color:#334155;border-color:#e2e8f0}' +
     'body.theme-light #viewAi .ai-alerts{background:#fff7f8;border-color:#fecdd3}' +
     'body.theme-light #viewAi .ai-alert{color:#334155}' +
-    '@keyframes aiBreathe{0%,100%{transform:scale(1);box-shadow:0 0 0 2px color-mix(in srgb,#ff3b5c 30%,transparent),0 0 12px color-mix(in srgb,#ff3b5c 45%,transparent)}50%{transform:scale(1.08);box-shadow:0 0 0 3px color-mix(in srgb,#ff3b5c 22%,transparent),0 0 18px color-mix(in srgb,#ff3b5c 70%,transparent)}}' +
-    '@keyframes aiThink{0%,100%{transform:scale(.96);filter:brightness(1)}50%{transform:scale(1.14);filter:brightness(1.2)}}' +
+    '@keyframes aiBreathe{0%,100%{transform:scale(1);box-shadow:0 0 0 1px color-mix(in srgb,#2ee59d 14%,transparent),0 0 5px color-mix(in srgb,#2ee59d 16%,transparent)}50%{transform:scale(1.03);box-shadow:0 0 0 2px color-mix(in srgb,#2ee59d 10%,transparent),0 0 9px color-mix(in srgb,#2ee59d 28%,transparent)}}' +
+    '@keyframes aiThink{0%,100%{transform:scale(1);filter:brightness(1.06);box-shadow:0 0 0 2px color-mix(in srgb,#2ee59d 22%,transparent),0 0 10px color-mix(in srgb,#2ee59d 38%,transparent)}50%{transform:scale(1.05);filter:brightness(1.16);box-shadow:0 0 0 3px color-mix(in srgb,#2ee59d 16%,transparent),0 0 14px color-mix(in srgb,#2ee59d 52%,transparent)}}' +
+    '@keyframes aiSpark{0%,100%{opacity:.18;transform:scale(.9)}50%{opacity:.45;transform:scale(1)}}' +
     '@keyframes aiIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}' +
     '@keyframes aiType{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}' +
     '@keyframes aiPop{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}' +
     '@keyframes aiFired{0%{box-shadow:none}30%{box-shadow:0 0 0 4px color-mix(in srgb,#ff3b5c 30%,transparent)}100%{box-shadow:none}}' +
-    '@media (prefers-reduced-motion:reduce){#viewAi .ai-orb,#viewAi .ai-orb.thinking,#viewAi .ai-bubble.in,#viewAi .ai-alert.in,#viewAi .ai-alert.fired,#viewAi .ai-typing i{animation:none!important}#viewAi .ai-chat{scroll-behavior:auto}#viewAi .ai-chip{transition:none}}';
+    '@media (prefers-reduced-motion:reduce){#viewAi .ai-orb,#viewAi .ai-orb.thinking,#viewAi .ai-orb::after,#viewAi .ai-bubble.in,#viewAi .ai-alert.in,#viewAi .ai-alert.fired,#viewAi .ai-typing i{animation:none!important}#viewAi .ai-chat{scroll-behavior:auto}#viewAi .ai-chip{transition:none}}';
 
   let coreP = null, snapCache = { at: 0, symbol: '', data: null }, atsCache = { at: 0, data: null };
 

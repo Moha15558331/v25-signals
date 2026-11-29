@@ -257,3 +257,5 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
 
 // Deriv AI (v5.9.1): Gemini chat + local fallback — see ai.js
 if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=4'; document.body.appendChild(a); }
+// Manual trade (v5.10.0) — see trade.js
+(() => { const t = document.createElement('script'); t.src = './trade.js?v=1'; document.body.appendChild(t); })();

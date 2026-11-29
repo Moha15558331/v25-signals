@@ -1,14 +1,19 @@
-/* Deriv AI v5.8.1 — local market assistant (no LLM). Loaded by shell.js; replaces wireAI at runtime.
+/* Deriv AI v5.9.0 — Gemini chat with a local fallback. Loaded by shell.js; replaces wireAI at runtime.
  * Read-only: live ticks already on the page, Technicals summary, core.js multi-timeframe S/R + swing Fib,
  * and GET /api/status, /api/stats, /api/history. Never starts, stops, or changes bots. */
 (function (root) {
   'use strict';
 
-  const VERSION = '5.8.1';
+  const VERSION = '5.9.0';
   const V25 = '1HZ25V';
   const OFF = 3 * 3600; // used only to bucket hours; never shown
   const TFS = ['1d', '4h', '1h', '15m', '5m', '1m'];
   const TF_COUNT = { '1d': 180, '4h': 180, '1h': 220, '15m': 220, '5m': 220, '1m': 300 };
+  const SCAN = [
+    ['R_10', 'V10'], ['R_25', 'V25'], ['R_50', 'V50'], ['R_75', 'V75'], ['R_100', 'V100'],
+    ['1HZ10V', 'V10 (1s)'], ['1HZ25V', 'V25 (1s)'], ['1HZ50V', 'V50 (1s)'], ['1HZ75V', 'V75 (1s)'], ['1HZ100V', 'V100 (1s)'],
+    ['JD10', 'Jump 10'], ['JD25', 'Jump 25'], ['JD50', 'Jump 50'], ['JD75', 'Jump 75'], ['JD100', 'Jump 100']
+  ];
   const CHIPS = [
     { id: 'analyze', label: 'Analyze V25 now' },
     { id: 'zones', label: 'Where are the zones' },
@@ -23,6 +28,7 @@
   function intent(q) {
     const s = String(q || '').toLowerCase().trim();
     if (!s) return null;
+    if (/best market|which market|what (?:index|symbol|market) should|which (?:index|symbol|volatility)/.test(s)) return 'best';
     if (s === 'analyze v25 now' || /analy[sz]e\s*v\s*25|v25\s+now/.test(s)) return 'analyze';
     if (s === 'should i stop for today' || /should i stop|stop for today|call it (a )?day|done for (the )?day/.test(s)) return 'stop';
     if (s === 'how are my bots doing' || /(?:how are|how're|how's)\s+my\s+bots?|bots? doing|today['’]?s?\s*(p\/?l|pnl|results?)|win ?rate/.test(s)) return 'bots';
@@ -378,7 +384,12 @@
     '#viewAi .ai-input-row button{padding:8px 12px;font-size:13px;font-weight:700;border-radius:10px}' +
     '#viewAi .ai-chat{min-height:200px;max-height:52vh;padding:10px;border-radius:14px}' +
     '#viewAi .ai-bubble{padding:8px 10px;font-size:13px;line-height:1.45;border-radius:12px;white-space:pre-wrap;max-width:92%}' +
-    '#viewAi .ai-bubble.pending{opacity:.7}';
+    '#viewAi .ai-bubble.pending{opacity:.7}' +
+    '#viewAi .ai-typing{display:inline-flex;gap:4px;align-items:center;height:12px;padding:2px 0}' +
+    '#viewAi .ai-typing i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.35;animation:aiType 1s ease-in-out infinite}' +
+    '#viewAi .ai-typing i:nth-child(2){animation-delay:.15s}' +
+    '#viewAi .ai-typing i:nth-child(3){animation-delay:.3s}' +
+    '@keyframes aiType{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}';
 
   let coreP = null, snapCache = { at: 0, symbol: '', data: null }, atsCache = { at: 0, data: null };
 
@@ -433,6 +444,97 @@
     const data = { status: status.error ? null : status, stats: stats.error ? null : stats, history: history.error ? null : history };
     atsCache = { at: Date.now(), data };
     return data;
+  }
+  async function atsPostAi(messages, context) {
+    const key = atsKey();
+    if (!key) return { noAuth: true };
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
+    try {
+      const r = await fetch(atsBase() + '/api/ai', {
+        method: 'POST', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: messages, context: context }),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      const d = await r.json().catch(() => null);
+      if (!d || !d.ok || !d.text) return { error: true };
+      return d;
+    } catch (e) {
+      return { error: true };
+    } finally { if (timer) clearTimeout(timer); }
+  }
+  async function marketsSnapshot() {
+    const C = await ensureCore();
+    const client = new C.DerivClient();
+    await client.connect();
+    const out = [];
+    try {
+      for (const pair of SCAN) {
+        const sym = pair[0], name = pair[1];
+        try {
+          const c = await client.candles(sym, '1h', 80);
+          if (!c || c.length < 20) continue;
+          const st = C.structure(c);
+          const last = c[c.length - 1];
+          const atrVal = typeof C.atr === 'function' ? C.atr(c) : null;
+          const a = Array.isArray(atrVal) ? atrVal[atrVal.length - 1] : atrVal;
+          const slice = c.slice(-20);
+          let hi = -Infinity, lo = Infinity;
+          for (const x of slice) { if (x.high > hi) hi = x.high; if (x.low < lo) lo = x.low; }
+          out.push({
+            symbol: sym, name,
+            price: last && last.close,
+            structure_1h: st && st.label,
+            atr_1h: a,
+            range20_1h: (isFinite(hi) && isFinite(lo)) ? hi - lo : null,
+            indecisive_1h: indecisive(last)
+          });
+        } catch (e) { }
+      }
+    } finally { try { client.close(); } catch (e) { } }
+    return out;
+  }
+  async function packContext(kind, question) {
+    const wantV25 = kind === 'analyze' || /v25/i.test(question || '');
+    const sym = wantV25 ? V25 : selectedSymbol();
+    const ctx = { symbol: sym, name: shortName(sym, wantV25 ? 'V25 (1s)' : selectedName()) };
+    if (sameSymbol(sym)) {
+      const d = liveDigits(sym);
+      if (d) {
+        if (d.price && d.price !== '—') ctx.price = d.price;
+        ctx.digits = { last: d.last, most: d.most, least: d.least, even: d.even, odd: d.odd };
+        ctx.rise_fall = { rise: d.rise, fall: d.fall };
+      }
+      const tech = txt('overviewAction') || txt('summaryAction');
+      const buy = txt('sumBuy'), sell = txt('sumSell'), neu = txt('sumNeu');
+      if (tech && !(tech === 'Neutral' && buy === '0' && sell === '0' && (neu === '0' || !neu))) {
+        ctx.technicals = { action: tech, buy: buy, sell: sell, neu: neu };
+      }
+      const over = txt('ouMostOverName'), under = txt('ouMostUnderName');
+      if (over || under) ctx.scan = { over: over, under: under };
+    }
+    try {
+      const C = await ensureCore();
+      const data = await mtf(sym);
+      const closes = (data['5m'] || data['1h'] || []);
+      const live = sameSymbol(sym) && txt('price') && txt('price') !== '—' ? parseFloat(String(txt('price')).replace(/,/g, '')) : null;
+      const price = Number.isFinite(live) ? live : (closes.length ? +closes[closes.length - 1].close : null);
+      if (Number.isFinite(price)) ctx.price = price;
+      ctx.timeframes = briefsFrom(data, C, Number.isFinite(price) ? price : null).map(b => ({
+        tf: b.label, structure: b.structure,
+        support: b.sup ? { price: b.sup.price, touches: b.sup.touches, strength: b.sup.strength } : null,
+        resistance: b.res ? { price: b.res.price, touches: b.res.touches, strength: b.res.strength } : null,
+        indecisive: !!b.skip
+      }));
+      const fib = swingFib(data['1h'] || data['15m'] || data['5m'], C);
+      if (fib) ctx.fib = { dir: fib.dir, high: fib.high, low: fib.low, r618: fib.r618, r786: fib.r786 };
+    } catch (e) { ctx.candles_error = true; }
+    const q = String(question || '').toLowerCase();
+    if (kind === 'best' || /best market|which market|what (?:index|symbol|market) should/.test(q)) {
+      try { ctx.markets = await marketsSnapshot(); } catch (e) { ctx.markets_error = true; }
+    }
+    return ctx;
   }
 
   function techLineFromDom(symbol) {
@@ -569,7 +671,16 @@
       chat.scrollTop = chat.scrollHeight;
       return b;
     }
+    function addTyping() {
+      const b = document.createElement('div');
+      b.className = 'ai-bubble bot pending';
+      b.innerHTML = '<span class="ai-typing" aria-label="Thinking"><i></i><i></i><i></i></span>';
+      chat.appendChild(b);
+      chat.scrollTop = chat.scrollHeight;
+      return b;
+    }
 
+    const turns = [];
     let busy = false;
     async function ask(text, kind) {
       const q = String(text || '').trim();
@@ -578,13 +689,23 @@
       addBubble(q, 'user');
       if (input2) input2.value = '';
       busy = true;
-      const pending = addBubble('…', 'bot', true);
+      const pending = addTyping();
       try {
-        const a = await answer(k);
+        let a = null;
+        try {
+          const ctx = await packContext(k, q);
+          const llm = await atsPostAi(turns.concat([{ role: 'user', text: q }]), ctx);
+          if (llm && llm.text) a = llm.text;
+        } catch (e) { }
+        if (!a) a = await answer(k);
         pending.classList.remove('pending');
+        pending.innerHTML = '';
         pending.textContent = a;
+        turns.push({ role: 'user', text: q }, { role: 'assistant', text: a });
+        if (turns.length > 20) turns.splice(0, turns.length - 20);
       } catch (e) {
         pending.classList.remove('pending');
+        pending.innerHTML = '';
         pending.textContent = 'Something went wrong. Try again.';
       } finally {
         busy = false;

@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.9';
+const APP_VER = '4.24.10';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.9';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=50', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=51', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -215,7 +215,7 @@ const RF_SCHEMA = [
     { k: 'td_note3', label: 'Setup', type: 'note', hint: 'Points for zone, flip, break, sweep and candle pattern; trades at 4+ after a 1-minute rejection. Backtest on unseen data: 51.5% at 15 minutes (break-even 53.2%). Not a proven edge.', show: d => d.direction === 'topdown' && d.td_setup === 'score' }] },
   { title: 'Martingale', fields: [sw('martingale', 'Martingale', 'Off is a flat stake'), nm('mg_factor', 'Factor', '×', '', mgOn), it('mg_max_steps', 'Steps', '', '', mgOn), sw('mg_reset_win', 'Reset on a win', '', mgOn), sw('smart_mg', 'Smart Martingale', 'Size or skip a recovery so it cannot pass the daily stop', mgOn)] },
   { title: 'Pacing', fields: [sw('patient', 'Patient mode', 'Space trades through the day'), it('warmup_min', 'Warm-up after 00:00', 'min', 'Wait after 00:00 before the first trade', d => d.patient !== false), it('gap_min', 'Gap between trades', 'min', 'Minimum wait after a win', d => d.patient !== false), it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false), it('pause_loss', 'Pause after a loss', 's', 'Wait before the next trade', d => d.patient !== false)] },
-  { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', 'A session stop locks the bot for the rest of the day', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn)] },
+  { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] },
   { title: 'Daily limits', fields: [nm('day_tp', 'Daily lock', '$'), nm('day_sl', 'Daily stop', '$'), it('max_consec_losses', 'Max losses in a row')] },
 ];
 const MG_MODES = { evenodd: [['fixed', 'Factor'], ['payout', 'From payout']], overunder: [['digit', 'Auto (per digit)'], ['fixed', 'Factor'], ['payout', 'From payout']], matchdiff: [['side', 'Auto (×1.1 / ×11)'], ['fixed', 'Factor'], ['payout', 'From payout']] };
@@ -230,7 +230,7 @@ function dgSchema(id) {
     { title: 'Trade', fields: trade },
     { title: 'Martingale', fields: [sw('martingale', 'Martingale', 'Off is a flat stake'), { k: 'mg_mode', label: 'Multiplier', type: 'sel', opts: MG_MODES[id], show: mgOn }, nm('mg_factor', 'Factor', '×', '', d => d.martingale && d.mg_mode === 'fixed'), it('mg_max_steps', 'Steps', '', '', mgOn), sw('mg_reset_win', 'Reset on a win', '', mgOn), sw('smart_mg', 'Smart Martingale', 'Size or skip a recovery so it cannot pass the daily stop', mgOn)] },
     { title: 'Pacing', fields: [sw('patient', 'Patient mode', 'Space trades through the day'), it('warmup_min', 'Warm-up after 00:00', 'min', 'Wait after 00:00 before the first trade', d => d.patient !== false), it('gap_min', 'Gap between trades', 'min', 'Minimum wait after a win', d => d.patient !== false), it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false), it('pause_loss', 'Pause after a loss', 's', 'Wait before the next trade', d => d.patient !== false)] },
-    { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', 'A session stop locks the bot for the rest of the day', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn)] },
+    { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] },
     { title: 'Daily limits', fields: [nm('day_tp', 'Daily lock', '$'), nm('day_sl', 'Daily stop', '$'), it('max_consec_losses', 'Max losses in a row'), nm('gap', 'Gap between trades', 's')] },
   ];
 }
@@ -374,18 +374,18 @@ async function botLoadMore() { if (!botHistMore || !botHistBefore || R.busy) ret
     if (add.length) { const base = botExtra.length ? botExtra : (botOf(R.st, botId).recent || []).slice(); botExtra = base.concat(add); lastBR = ''; renderBot(); }
     botHistBefore = d.next_before || 0; botHistMore = !!d.has_more; } catch (e) { botHistMore = true; } }
 $('botScroll').addEventListener('scroll', () => { const el = $('botScroll'); if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) botLoadMore(); });
-function rfFormValues(x) { const p = x.params; return Object.assign({}, p, { cycle: p.cycle === 'ticks' || p.cycle === 'custom' ? '5m' : p.cycle }); }
+function rfFormValues(x) { const p = x.params; return Object.assign({}, p, { cycle: p.cycle === 'ticks' || p.cycle === 'custom' ? '5m' : p.cycle, ses_sl_ends_day: p.ses_sl_ends_day !== false }); }
 function mountForm(x) { const sig = x.id; if (form && formSig === sig) return;
   if (form) form.destroy(); formSig = sig; $('botSave').hidden = true;
   const schema = x.id === 'ats' ? RF_SCHEMA : dgSchema(x.id);
-  form = new FormCtl($('botForm'), schema, x.id === 'ats' ? rfFormValues(x) : x.params, { prefix: 'b_' + x.id, onChange: f => { $('botSave').hidden = !f.dirty; } }); }
+  form = new FormCtl($('botForm'), schema, x.id === 'ats' ? rfFormValues(x) : Object.assign({}, x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false }), { prefix: 'b_' + x.id, onChange: f => { $('botSave').hidden = !f.dirty; } }); }
 $('botDiscard').onclick = () => { if (!form) return; form.discard(); $('botSave').hidden = true; };
 $('botSaveBtn').onclick = async () => { if (!form || !R.st) return; const ch = form.changes();
   if (Object.values(ch).some(v => v === '' || (typeof v === 'number' && isNaN(v)))) { toast({ level: 'error', title: 'Fill in every field with a number' }); return; }
   const btn = $('botSaveBtn'); btn.disabled = true;
   try { if (botId === 'ats') { const cur = botOf(R.st, 'ats').params; await R.saveParams(Object.assign({}, cur, form.draft, { strategy: 'classic' })); }
     else await R.saveBot(botId, ch);
-    const x = botOf(R.st, botId); form.saved(botId === 'ats' ? rfFormValues(x) : x.params); $('botSave').hidden = true; toast({ level: 'win', title: 'Saved', text: BOT[botId].name }); }
+    const x = botOf(R.st, botId); form.saved(botId === 'ats' ? rfFormValues(x) : Object.assign({}, x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false })); $('botSave').hidden = true; toast({ level: 'win', title: 'Saved', text: BOT[botId].name }); }
   catch (e) { errToast(e); } btn.disabled = false; };
 function analysisHtml(x) {
   if (x.id === 'ats') { const s = x.signal || {}, sk = x.skip;
@@ -480,7 +480,7 @@ const AB_SCHEMA = [
     nm('stake', 'Stake', '$', 'First trade of every chain'),
     nm('payout_pct', 'Payout', '%', 'Profit per win; the recovery stake is sized from live prices'),
     nm('target', 'Daily target', '$', 'Locks for the day when today is up this much'),
-    nm('day_sl', 'Daily stop', '$', 'One session stop. A session stop also ends the day', sesOn),
+    nm('day_sl', 'Daily stop', '$', 'The day ends when net daily P/L is down this much', sesOn),
     it('max_consec_losses', 'Stop after', 'losses', 'Losses in a row that count as one stop'),
     it('max_stops', 'Stops per day', '', 'Stop events that lock the day', d => !d.ses_on),
     sw('martingale', 'Martingale', 'Off is a flat stake'),
@@ -492,10 +492,10 @@ const AB_SCHEMA = [
     it('warmup_min', 'Warm-up after 00:00', 'min', 'Wait after 00:00 before the first trade', d => d.patient !== false),
     it('gap_min', 'Gap between trades', 'min', 'Minimum wait after a win', d => d.patient !== false),
     it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false)] },
-  { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', 'A session stop locks the bot for the rest of the day', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn)] }];
+  { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] }];
 let abForm = null, abOpen = false, lastAbHero = '', lastAbRec = '';
 const abVals = p => ({ stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1,
-  ses_on: !!p.ses_on, ses_count: p.ses_count != null ? p.ses_count : 4, ses_tp: p.ses_tp != null ? p.ses_tp : 4.2, ses_sl: p.ses_sl != null ? p.ses_sl : 2.1, ses_pause: p.ses_pause != null ? p.ses_pause : 900, day_sl: +p.day_sl > 0 && +p.day_sl < 1e6 ? +p.day_sl : 2.1 });
+  ses_on: !!p.ses_on, ses_count: p.ses_count != null ? p.ses_count : 20, ses_tp: p.ses_tp != null ? p.ses_tp : 1, ses_sl: p.ses_sl != null ? p.ses_sl : 2.1, ses_pause: p.ses_pause != null ? p.ses_pause : 900, day_sl: +p.day_sl > 0 && +p.day_sl < 1e6 ? +p.day_sl : 2.1, ses_sl_ends_day: p.ses_sl_ends_day === true });
 let abRec = null; // v4.17: recovery sized by the server from live quotes (stakes, factor, worst)
 function abWorst(d) { const s = +d.stake, pct = +d.payout_pct, n = Math.round(+d.max_consec_losses), k = Math.max(1, Math.round(+d.max_stops || 1)); if (!(s > 0 && pct > 0 && n >= 1 && n <= 20)) return '';
   const r = abRec, same = r && r.stakes && r.stakes[0] === s && r.stakes.length === n;

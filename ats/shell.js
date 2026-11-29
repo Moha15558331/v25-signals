@@ -194,3 +194,55 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   document.addEventListener('click', e => { if (e.target.closest('#wBtnDemo,#wBtnReal')) setTimeout(paint, 50); }, true);
   window.AnalyzerSim = { refresh, state: S };
 })();
+
+/* Header account pill (v5.6): same pill as the ATS header (style.css .acct-pill/.badge/.live-dot/.acct-bal + theme.css colours).
+ * The old wallet button stays hidden underneath and still owns the state and the tap (account / sim panel). */
+(() => {
+  const old = document.getElementById('walletPill'), wrap = document.getElementById('walletWrap'); if (!old || !wrap) return;
+  try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.6.0'; } catch (e) { }
+  const st = document.createElement('style');
+  st.textContent =
+    'body.theme-dark{--ap-s1:#121826;--ap-s3:#1a2435;--ap-line2:#2a3a50;--ap-tx:#e8edf5;--ap-tx2:#a9b6c8;--ap-tx3:#7a8ba3;--ap-up:#2ee59d;--ap-up-bg:rgba(46,229,157,.12);--ap-gold:#fbbf24;--ap-gold-bg:rgba(251,191,36,.13)}' +
+    'body.theme-light{--ap-s1:#ffffff;--ap-s3:#e8edf5;--ap-line2:#c5cedd;--ap-tx:#121826;--ap-tx2:#475569;--ap-tx3:#64748b;--ap-up:#0f9f6e;--ap-up-bg:rgba(15,159,110,.09);--ap-gold:#d97706;--ap-gold-bg:rgba(217,119,6,.1)}' +
+    '#walletPill{display:none!important}' +
+    '.an-pill{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px 0 6px;border:1px solid var(--ap-line2);border-radius:999px;background:var(--ap-s1);color:var(--ap-tx);min-width:0;margin:0;cursor:pointer;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent;box-shadow:none}' +
+    '.an-pill:active{transform:scale(.98)}' +
+    '.an-pill .badge{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;background:var(--ap-s3);font-size:10.5px;font-weight:700;letter-spacing:.07em;color:var(--ap-tx2);line-height:1}' +
+    '.an-pill .badge.real{background:var(--ap-gold-bg);color:var(--ap-gold)}.an-pill .badge.off{color:var(--ap-tx3)}' +
+    '.an-pill .live-dot{width:6px;height:6px;border-radius:50%;background:var(--ap-tx3);flex:none}' +
+    '.an-pill .live-dot.on{background:var(--ap-up);box-shadow:0 0 0 3px var(--ap-up-bg);animation:anpulse 2s infinite}' +
+    '@keyframes anpulse{50%{box-shadow:0 0 0 5px transparent}}' +
+    '.an-pill .acct-bal{font-weight:600;font-variant-numeric:tabular-nums;font-size:13.5px;white-space:nowrap;color:var(--ap-tx)}' +
+    '.an-pill .chev{width:14px;height:14px;color:var(--ap-tx3);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}' +
+    '.an-pill.connect .acct-bal{display:none}';
+  document.head.appendChild(st);
+  const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'an-pill'; pill.id = 'anPill'; pill.setAttribute('aria-label', 'Account');
+  pill.innerHTML = '<span class="badge"><i class="live-dot"></i><span class="an-mode"></span></span><span class="acct-bal"></span><svg class="chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg>';
+  wrap.insertBefore(pill, old);
+  pill.addEventListener('click', () => old.click());
+  const badge = pill.querySelector('.badge'), dot = pill.querySelector('.live-dot'), mode = pill.querySelector('.an-mode'), bal = pill.querySelector('.acct-bal');
+  function render() {
+    const real = old.classList.contains('real'), demo = old.classList.contains('demo'), conn = !real && !demo;
+    pill.classList.toggle('connect', conn);
+    badge.className = 'badge' + (real ? ' real' : conn ? ' off' : '');
+    dot.className = 'live-dot' + (conn ? '' : ' on');
+    mode.textContent = conn ? ((old.textContent || '').trim() || 'Connect').replace('…', '').toUpperCase() : real ? 'REAL' : 'DEMO';
+    const b = old.querySelector('.wallet-bal'); const t = b ? b.textContent.trim() : '';
+    const mm = t.match(/^([\d.,]+)\s*([A-Za-z]*)$/); bal.textContent = !mm ? '—' : (!mm[2] || mm[2] === 'USD') ? '$' + mm[1] : mm[1] + ' ' + mm[2];
+  }
+  new MutationObserver(render).observe(old, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  render();
+  // line the pill up under the Live indicator (same right edge) on the home header
+  function place() {
+    const s = document.querySelector('#viewHome .status') || document.querySelector('.header .status');
+    if (!wrap.classList.contains('on-home') || !s || !s.offsetParent) { wrap.style.top = ''; wrap.style.right = ''; return; }
+    const r = s.getBoundingClientRect(), base = wrap.offsetParent ? wrap.offsetParent.getBoundingClientRect() : { top: -scrollY, right: innerWidth, left: 0 };
+    const top = Math.round(r.bottom - base.top + 8), right = Math.round((wrap.offsetParent ? base.right : innerWidth) - r.right);
+    if (wrap.style.top !== top + 'px') wrap.style.top = top + 'px';
+    if (wrap.style.right !== right + 'px') wrap.style.right = right + 'px';
+  }
+  place(); setTimeout(place, 300); setTimeout(place, 1500);
+  window.addEventListener('resize', place); window.addEventListener('orientationchange', () => setTimeout(place, 300));
+  new MutationObserver(place).observe(wrap, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('click', () => setTimeout(place, 80));
+})();

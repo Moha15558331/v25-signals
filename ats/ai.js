@@ -1,10 +1,10 @@
-/* Deriv AI v5.9.0 — Gemini chat with a local fallback. Loaded by shell.js; replaces wireAI at runtime.
+/* Deriv AI v5.9.1 — Gemini chat with a local fallback. Loaded by shell.js; replaces wireAI at runtime.
  * Read-only: live ticks already on the page, Technicals summary, core.js multi-timeframe S/R + swing Fib,
  * and GET /api/status, /api/stats, /api/history. Never starts, stops, or changes bots. */
 (function (root) {
   'use strict';
 
-  const VERSION = '5.9.0';
+  const VERSION = '5.9.1';
   const V25 = '1HZ25V';
   const OFF = 3 * 3600; // used only to bucket hours; never shown
   const TFS = ['1d', '4h', '1h', '15m', '5m', '1m'];
@@ -495,7 +495,12 @@
     } finally { try { client.close(); } catch (e) { } }
     return out;
   }
+  function isCasualAsk(kind, question) {
+    const q = String(question || '').trim();
+    return /^(hey|hi|hello|yo|sup|salaam|salam|what's up|whats up|how are you|how's it going|can you dance|sing(?: for me)?|tell me a joke|thanks|thank you|ok|okay|cool|lol|haha)[\s!?.]*$/i.test(q);
+  }
   async function packContext(kind, question) {
+    if (isCasualAsk(kind, question)) return { casual: true };
     const wantV25 = kind === 'analyze' || /v25/i.test(question || '');
     const sym = wantV25 ? V25 : selectedSymbol();
     const ctx = { symbol: sym, name: shortName(sym, wantV25 ? 'V25 (1s)' : selectedName()) };
@@ -660,7 +665,7 @@
 
     if (chat.children.length === 1 && /market assistant|current symbol/i.test(chat.textContent || '')) {
       chat.innerHTML = '';
-      addBubble('Ask about the market, the zones, or your bots.', 'bot');
+      addBubble('Hey. Market, zones, your bots — or just talk.', 'bot');
     }
 
     function addBubble(text, who, pending) {

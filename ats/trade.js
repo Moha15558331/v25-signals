@@ -254,9 +254,10 @@
     $('trHist').innerHTML = l.length ? l.map(h => `<div class="tr-row"><span><b>${esc(h.name)}</b> · ${esc(h.sym)}${h.mode === 'real' ? ' · REAL' : ''}</span><span class="${h.pl >= 0 ? 'up' : 'dn'}">${money(h.pl)}</span></div>`).join('') : '<div class="tr-empty">No trades yet</div>';
   }
   renderHist(); sync();
-  const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m) m.content = '5.11.0'; } catch (e) { } };
+  const VER = '5.11.4', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } }; // only ever raise it
   setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerTrade = { show: showTrade, state: S };
-  // Charts page (v5.11.0) — see charts.js
-  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=1'; document.body.appendChild(c); }
+  // Charts page (v5.11.4) — see charts.js
+  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=2'; document.body.appendChild(c); }
 })();

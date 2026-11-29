@@ -1,4 +1,4 @@
-/* Deriv Analyzer · Charts (v5.11.0): full candlestick page with an optional ideas overlay
+/* Deriv Analyzer · Charts (v5.11.4): full candlestick page with a bar-close countdown, with an optional ideas overlay
  * (auto S/R zones from shared/core.js, swing Fib 61.8/78.6, break-and-retest markers, idea card). */
 (() => {
   'use strict';
@@ -10,8 +10,8 @@
   const S = { sym: null, tf: localStorage.getItem('an.charts.tf') || '5m', ideas: localStorage.getItem('an.charts.ideas') !== '0', c: [], visible: false, pip: 2 };
   const light = () => document.body.classList.contains('theme-light');
   const pal = () => light()
-    ? { grid: '#e2e8f0', axis: '#64748b', up: '#0f9f6e', dn: '#e11d48', tagBg: '#0f172a', tagTx: '#fff', sup: '15,159,110', res: '225,29,72', fib: '#d97706', txt: '#0f172a' }
-    : { grid: '#1e2a3d', axis: '#6b7c93', up: '#2ee59d', dn: '#ff5c6c', tagBg: '#f4f7fb', tagTx: '#0b1220', sup: '46,229,157', res: '255,92,108', fib: '#fbbf24', txt: '#e8edf5' };
+    ? { grid: '#e2e8f0', axis: '#64748b', up: '#0f9f6e', dn: '#e11d48', tagBg: '#0f172a', tagTx: '#fff', sup: '15,159,110', res: '225,29,72', fib: '#d97706', txt: '#0f172a', cdBg: '#e2e8f0', cdTx: '#334155', cdHot: '#fff' }
+    : { grid: '#1e2a3d', axis: '#6b7c93', up: '#2ee59d', dn: '#ff5c6c', tagBg: '#f4f7fb', tagTx: '#0b1220', sup: '46,229,157', res: '255,92,108', fib: '#fbbf24', txt: '#e8edf5', cdBg: '#253246', cdTx: '#c9d4e3', cdHot: '#0b1220' };
   const fx = v => v == null || !isFinite(v) ? '—' : (+v).toFixed(S.pip);
 
   /* core.js (same S/R engine as Deriv AI) */
@@ -72,11 +72,12 @@
   let ws = null, gen = 0;
   const gran = () => TFS.find(t => t[0] === S.tf)[1];
   function load() {
-    if (!S.visible || !S.sym) return; const my = ++gen; S.c = []; S.idea = null; draw();
+    if (!S.visible || !S.sym) return; const my = ++gen; S.off = null; S.c = []; S.idea = null; draw();
     if (ws) try { ws.onclose = null; ws.close(); } catch (e) { }
     const w = ws = new WebSocket(WS);
-    w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.sym, style: 'candles', granularity: gran(), count: 150, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.sym, subscribe: 1, req_id: 2 })); };
+    w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.sym, style: 'candles', granularity: gran(), count: 150, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.sym, subscribe: 1, req_id: 2 })); w.send(JSON.stringify({ time: 1, req_id: 3 })); };
     w.onmessage = e => { if (my !== gen) return; let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      if (m.msg_type === 'time' && +m.time > 0) { const o = +m.time - Date.now() / 1000; if (S.off == null || o > S.off) S.off = o; }
       if (m.candles) { S.c = m.candles.map(c => ({ epoch: +c.epoch, open: +c.open, high: +c.high, low: +c.low, close: +c.close })); S.pip = pipOf(m.candles); analyze(); draw(); }
       else if (m.tick && S.c.length) onTick(+m.tick.epoch, +m.tick.quote, m.tick.pip_size); };
     w.onclose = () => { if (my === gen && S.visible) setTimeout(() => { if (my === gen && S.visible) load(); }, 3000); };
@@ -84,6 +85,7 @@
   function pipOf(cs) { let d = 2; for (const c of cs.slice(-20)) { const s = String(c.close); const i = s.indexOf('.'); if (i >= 0) d = Math.max(d, s.length - i - 1); } return Math.min(d, 5); }
   let lastAn = 0;
   function onTick(ep, q, pip) {
+    { const o = ep - Date.now() / 1000; if (S.off == null || o > S.off) S.off = o; } // tick epochs can only lag, never lead
     if (pip != null && isFinite(+pip)) S.pip = Math.max(0, Math.min(5, Math.round(-Math.log10(+pip)) || S.pip));
     const g = gran(), open = Math.floor(ep / g) * g, last = S.c[S.c.length - 1];
     if (open > last.epoch) { S.c.push({ epoch: open, open: q, high: q, low: q, close: q }); if (S.c.length > 200) S.c.shift(); analyze(); }
@@ -131,6 +133,16 @@
       ${lb ? `<div class="r"><span>Break &amp; retest</span><b class="${lb.dir === 'up' ? 's' : 'x'}">${lb.dir === 'up' ? '▲' : '▼'} ${fx(lb.price)}</b></div>` : ''}`;
   }
 
+  /* ---------- bar-close countdown (Deriv server time) ---------- */
+  const srvNow = () => Date.now() / 1000 + (S.off || 0) + 0.3; // server epochs are whole seconds: offset is a lower bound
+  function left() { const g = gran(); return g - (Math.floor(srvNow()) % g); }
+  function fmtLeft(t) { const g = gran(), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sc = t % 60, p = n => String(n).padStart(2, '0');
+    return g > 3600 ? h + ':' + p(m) + ':' + p(sc) : (g === 3600 && t === 3600 ? '60' : Math.floor(t / 60)) + ':' + p(sc); }
+  setInterval(() => { if (!S.visible || document.hidden || S.off == null) return;
+    const g = gran(), now = Math.floor(srvNow()), open = Math.floor(now / g) * g, last = S.c[S.c.length - 1];
+    if (last && open > last.epoch) { S.c.push({ epoch: open, open: last.close, high: last.close, low: last.close, close: last.close }); if (S.c.length > 200) S.c.shift(); analyze(); }
+    draw(); }, 1000);
+
   /* ---------- draw ---------- */
   const cv = $('chCanvas'), wrap = $('chWrap');
   let raf = 0; function draw() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; paint(); }); }
@@ -172,6 +184,9 @@
     const lc = cs[cs.length - 1].close, ly = Y(lc); x.strokeStyle = P.axis; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(pad.l, ly); x.lineTo(w - pad.r, ly); x.stroke(); x.setLineDash([]);
     x.fillStyle = P.tagBg; const tw = pad.r - 4; x.beginPath(); x.roundRect ? x.roundRect(w - pad.r + 2, ly - 9, tw, 18, 5) : x.rect(w - pad.r + 2, ly - 9, tw, 18); x.fill();
     x.fillStyle = P.tagTx; x.font = '700 10.5px system-ui, sans-serif'; x.fillText(fx(lc), w - pad.r + 6, ly + 4);
+    if (S.off != null) { const t = left(), hot = t <= 10, cy = Math.min(h - pad.b - 8, ly + 10); // countdown tag under the price tag
+      x.fillStyle = hot ? P.fib : P.cdBg; x.beginPath(); x.roundRect ? x.roundRect(w - pad.r + 2, cy, tw, 16, 5) : x.rect(w - pad.r + 2, cy, tw, 16); x.fill();
+      x.fillStyle = hot ? P.cdHot : P.cdTx; x.font = '600 10px system-ui, sans-serif'; x.fillText(fmtLeft(t), w - pad.r + 6, cy + 11.5); S.cd = fmtLeft(t); }
     $('chPx').textContent = fx(lc);
   }
   window.addEventListener('resize', draw);

@@ -112,17 +112,19 @@
   /** Effective params for the 5-minute Rise/Fall ATS bot (sessions on; martingale follows the saved setting). */
   function classicParams(p) {
     const d = { stake: 0.55, cycle: '5m', custom_n: 10, custom_u: 'm', ticks: 5, align: true, direction: 'analysis',
-      martingale: false, mg_factor: 2.1, mg_max_steps: 3, mg_reset_win: true,
+      martingale: false, mg_factor: 2.1, mg_max_steps: 3, mg_reset_win: true, smart_mg: true,
       session_sl: 6, session_tp: 3, max_consec_losses: 8, max_stake: 3.5, strategy: 'classic',
-      ses_on: true, ses_count: 7, ses_tp: 0.5, ses_sl: 2, ses_pause: 60, day_tp: 3.5, day_sl: 4 };
+      ses_on: true, ses_count: 7, ses_tp: 0.5, ses_sl: 2, ses_pause: 60, day_tp: 3.5, day_sl: 4,
+      patient: true, warmup_min: 10, gap_min: 3, per_hour: 6, pause_loss: 30 };
     return Object.assign({}, d, p, { strategy: 'classic' });
   }
   const dayKey = ep => new Date((ep + 10800) * 1000).toISOString().slice(0, 10); // UTC+3 trading day
   const nextMidnight = ep => { const t = ep + 10800; return (Math.floor(t / 86400) + 1) * 86400 - 10800; };
 
   /** Martingale + risk state for one bot run. Session/day stops apply after a trade settles, not by blocking the stake up front.
-   *  When p.ses_on, the 7-session day engine is used (ses_tp / ses_sl per session, day_tp / day_sl, pause);
-   *  the run-level session_tp / session_sl are ignored. */
+   *  When p.ses_on, the session engine is used: a session target starts the 15-min (ses_pause) cool-off and the next session;
+   *  a session stop locks the bot for the rest of the day (no more sessions). Daily lock is day_tp; daily stop is one session stop.
+   *  The run-level session_tp / session_sl are ignored. */
   class BotRun {
     constructor(params, t) {
       this.p = Object.assign({}, params);
@@ -142,13 +144,26 @@
       else if (this.sesLog.length >= +p.ses_count) { this.dayState = 'locked'; this.dayReason = `All ${+p.ses_count} sessions done`; }
       return this.dayState !== 'trading'; }
     stakeForStep(step) { const p = this.p; return roundStake(+p.stake * Math.pow(p.martingale ? +p.mg_factor : 1, step)); }
+    /** $ that may still be lost before the daily (and session, if on) stop. */
+    roomLeft() { const p = this.p; let room = Infinity;
+      if (+p.day_sl > 0) room = Math.min(room, r2(+p.day_sl + (+this.dayPnl || 0)));
+      if (p.ses_on && +p.ses_sl > 0) room = Math.min(room, r2(+p.ses_sl + (+this.sesPnl || 0)));
+      return room; }
+    /** Shrink or skip so a full loss cannot take the day below its stop. Smart Martingale sizes to the room; otherwise the trade is skipped. */
+    capStake(s, min) {
+      min = min || MIN_STAKE; s = +s; const room = this.roomLeft();
+      if (!(s > room + 1e-9)) return { stake: roundStake(s) };
+      if (this.p.smart_mg !== false && room >= min - 1e-9) return { stake: roundStake(room), capped: true };
+      return { skip: true, room, stake: s };
+    }
     /** Stake for the next contract, or null (and haltReason set) if any limit forbids trading. Sessions mode: use next(). */
     nextStake() {
       if (this.haltReason) return null;
       if (this.check()) return null;
-      const p = this.p, s = this.stakeForStep(this.step);
+      const p = this.p; let s = this.stakeForStep(this.step);
       if (s > +p.max_stake + 1e-9) return this.halt(`Next stake $${s.toFixed(2)} would exceed the $${(+p.max_stake).toFixed(2)} cap`);
-      this.lastStake = s; return s;
+      const cap = this.capStake(s); if (cap.skip) return this.dayStopEarly(Math.floor(Date.now() / 1000), s) || null;
+      s = cap.stake; this.lastStake = s; return s;
     }
     /** Sessions/day-aware next trade: {stake, step} | {wait:'day'|'session', until, reason, state} | {halt}. */
     next(t, extraRoom) {
@@ -158,12 +173,15 @@
       if (this.dayState !== 'trading' || this.dayCheck()) return { wait: 'day', until: nextMidnight(t), reason: this.dayReason, state: this.dayState };
       const p = this.p;
       if (this.sesUntil > t) return { wait: 'session', until: this.sesUntil, state: 'pause', reason: `Session ${this.ses}/${+p.ses_count} starts soon` };
-      const s = this.stakeForStep(this.step);
+      let s = this.stakeForStep(this.step);
       if (s > +p.max_stake + 1e-9) return this.halt(`Next stake $${s.toFixed(2)} would exceed the $${(+p.max_stake).toFixed(2)} cap`) || { halt: this.haltReason };
-      this.lastStake = s; return { stake: s, step: this.step };
+      const cap = this.capStake(s); if (cap.skip) return this.dayStopEarly(t, s);
+      s = cap.stake; this.lastStake = s; return { stake: s, step: this.step, capped: !!cap.capped };
     }
     endSession(t, end) { const p = this.p; this.sesLog.push({ n: this.ses, pnl: this.sesPnl, trades: this.sesTrades, end, t });
-      Object.assign(this, { ses: this.ses + 1, sesPnl: 0, sesTrades: 0, consecLosses: 0, step: 0, sesUntil: t + Math.max(0, +p.ses_pause || 0) }); return this.dayCheck(); }
+      Object.assign(this, { sesPnl: 0, sesTrades: 0, consecLosses: 0, step: 0 });
+      if (end === 'sl') { this.dayState = 'stopped'; this.dayReason = `Session −$${(+p.ses_sl).toFixed(2)} stop — no more sessions today`; return true; }
+      Object.assign(this, { ses: this.ses + 1, sesUntil: t + Math.max(0, +p.ses_pause || 0) }); return this.dayCheck(); }
     sesStopEarly(t) { this.endSession(t, 'sl');
       if (this.dayState !== 'trading') return { wait: 'day', until: nextMidnight(t), reason: this.dayReason, state: this.dayState };
       return { wait: 'session', until: this.sesUntil, state: 'pause', reason: `Session ${this.ses}/${+this.p.ses_count} starts soon` }; }
@@ -180,7 +198,8 @@
       const wasTrading = this.dayState === 'trading'; this.dayCheck();
       const dayHit = wasTrading && this.dayState !== 'trading' ? this.dayState : null; let sesHit = null;
       const done = { n: this.ses, pnl: this.sesPnl };
-      const end = dayHit ? 'day' : this.sesPnl >= +p.ses_tp - 1e-9 ? 'tp' : this.sesPnl <= -p.ses_sl + 1e-9 ? 'sl' : null;
+      const sesEnd = this.sesPnl >= +p.ses_tp - 1e-9 ? 'tp' : this.sesPnl <= -p.ses_sl + 1e-9 ? 'sl' : null;
+      const end = sesEnd || (dayHit ? 'day' : null);
       if (end) { this.endSession(t, end); sesHit = Object.assign(done, { end }); }
       const dayHit2 = dayHit || (wasTrading && this.dayState !== 'trading' ? this.dayState : null);
       if (dayHit2) this.step = 0;

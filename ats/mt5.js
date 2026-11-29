@@ -20,7 +20,7 @@ const SCHEMA = [
   { title: 'Trade', fields: [f('symbol', 'Symbol', 's'), f('lots', 'Lot size', 'n'), f('tp_usd', 'Take profit', 'n', '$'), f('sl_usd', 'Stop loss', 'n', '$'), f('reverse', 'Reverse signals', 'b'), f('max_minutes', 'Max trade time', 'i', 'min'), f('deviation', 'Max slippage', 'i', 'pts')] },
   { title: 'Loss recovery', fields: [f('rec_on', 'Recovery', 'b'), f('rec_factor', 'Factor', 'n', '×', '', recOn), f('rec_steps', 'Max steps', 'i', '', '', recOn), f('rec_max_lot', 'Max lot', 'n', '', '', recOn), f('rec_reset_win', 'Reset on any win', 'b', '', '', recOn)] },
   { title: 'Signal', fields: [f('conf', 'Agreement', 'i', '%'), f('min_score', 'Min score', 'n'), f('check_sec', 'Check every', 'i', 's')] },
-  { title: 'Sessions', fields: [f('sessions_on', 'Sessions', 'b'), f('sessions', 'Sessions per day', 'i', '', '', sesOn), f('ses_tp', 'Session target', 'n', '$', '', sesOn), f('ses_sl', 'Session stop', 'n', '$', '', sesOn), f('ses_pause', 'Pause between', 'i', 's', '', sesOn)] },
+  { title: 'Sessions', fields: [f('sessions_on', 'Sessions', 'b'), f('sessions', 'Sessions per day', 'i', '', '', sesOn), f('ses_tp', 'Session target', 'n', '$', '', sesOn), f('ses_sl', 'Session stop', 'n', '$', 'A session stop locks the bot for the rest of the day', sesOn), f('ses_pause', 'Pause between', 'i', 's', '', sesOn)] },
   { title: 'Daily limits', fields: [f('day_tp', 'Daily lock', 'n', '$'), f('day_sl', 'Daily stop', 'n', '$'), f('max_losses', 'Loss-streak halt', 'i'), f('smart_cap', 'Cut SL to room left', 'b')] },
   { title: 'EA', fields: [f('magic', 'Magic number', 'i'), f('tz_offset', 'Day-reset offset', 'i', 's')] },
 ];

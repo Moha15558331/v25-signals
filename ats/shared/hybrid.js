@@ -119,7 +119,9 @@
     /** Close the current session (end: 'tp' | 'sl' | 'day') and line up the next one. Returns true if the day is over. */
     endSession(t, end) { const p = this.p;
       this.sesLog.push({ n: this.ses, pnl: this.sesPnl, trades: this.sesTrades, end, t });
-      Object.assign(this, { ses: this.ses + 1, sesPnl: 0, sesTrades: 0, consecLosses: 0, phase: 'differs', step: 0, chainLoss: 0, sesUntil: r2(t + Math.max(0, +p.ses_pause || 0)) });
+      Object.assign(this, { sesPnl: 0, sesTrades: 0, consecLosses: 0, phase: 'differs', step: 0, chainLoss: 0 });
+      if (end === 'sl') { this.dayState = 'stopped'; this.dayReason = `Session −$${(+p.ses_sl).toFixed(2)} stop — no more sessions today`; return true; }
+      Object.assign(this, { ses: this.ses + 1, sesUntil: r2(t + Math.max(0, +p.ses_pause || 0)) });
       return this.dayCheck(); }
     sesStopEarly(t) { const prev = this.dayState; this.endSession(t, 'sl');
       if (this.dayState !== 'trading') return { wait: 'day', until: nextMidnight(t), reason: this.dayReason, state: this.dayState, was: prev };
@@ -145,7 +147,8 @@
       const dayHit = wasTrading && this.dayState !== 'trading' ? this.dayState : null;
       let sesHit = null;
       if (p.ses_on) { const done = { n: this.ses, pnl: this.sesPnl };
-        const end = dayHit ? 'day' : this.sesPnl >= +p.ses_tp - 1e-9 ? 'tp' : this.sesPnl <= -p.ses_sl + 1e-9 ? 'sl' : null;
+        const sesEnd = this.sesPnl >= +p.ses_tp - 1e-9 ? 'tp' : this.sesPnl <= -p.ses_sl + 1e-9 ? 'sl' : null;
+        const end = sesEnd || (dayHit ? 'day' : null);
         if (end) { this.endSession(t, end); sesHit = Object.assign(done, { end }); } }
       const dayHit2 = dayHit || (wasTrading && this.dayState !== 'trading' ? this.dayState : null);
       if ((dayHit2 || sesHit) && midChain) event = 'chain_cut';

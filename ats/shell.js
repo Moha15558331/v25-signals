@@ -38,7 +38,7 @@
   window.addEventListener('resize', insets); window.addEventListener('orientationchange', () => setTimeout(insets, 300));
   // service worker (same script URL as ATS so they share one registration) + alert taps
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=48', { scope: './', updateViaCache: 'none' }).catch(() => { });
+    navigator.serviceWorker.register('./sw.js?v=49', { scope: './', updateViaCache: 'none' }).catch(() => { });
     navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'go') openATS(e.data.go); });
   }
   const q = new URLSearchParams(location.search), go = q.get('go');

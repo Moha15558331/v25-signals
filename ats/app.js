@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.7';
+const APP_VER = '4.24.8';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.7';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=48', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=49', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -113,8 +113,8 @@ function botOf(st, id) {
       market: `V25 (1s) · ${p.cycle === 'ticks' ? p.ticks + ' ticks' : (p.cycle || '5m') + ' candles'}`, contract: 'Rise / Fall' }; }
   const v = (st.bots || {})[id]; if (!v) return null; const p = v.effective || v.params || {};
   if (id === 'atsbot') { const ab = v.ab || { run: {}, today: {} };
-    return { id, name: 'ATS Bot', mono: 'AB', running: v.running, open: v.open, on: v.on, state: v.state, msg: v.msg, halt: v.halt_reason, day: v.day || {}, params: p, next: v.next, step: v.step || 0,
-      recent: v.recent || [], stats: v.stats || {}, pos: v.position, view: v, ab, outcome: ab.outcome || 'idle', started_at: v.started_at || (ab.run && ab.run.started_at), market: `target ${money(+p.target || 0)}`, contract: 'Auto trading' }; }
+    return { id, name: 'ATS Bot', mono: 'AB', running: v.running, open: v.open, on: v.on, state: v.state, msg: v.msg, halt: v.halt_reason, day: v.day || {}, ses: v.sessions, params: p, next: v.next, step: v.step || 0,
+      recent: v.recent || [], stats: v.stats || {}, pos: v.position, view: v, ab, outcome: ab.outcome || 'idle', started_at: v.started_at || (ab.run && ab.run.started_at), market: p.ses_on ? `${+p.ses_count || 0} sessions · target ${money(+p.target || 0)}` : `target ${money(+p.target || 0)}`, contract: 'Auto trading' }; }
   const contract = id === 'evenodd' ? (p.side === 'both' ? 'Even or Odd' : p.side === 'even' ? 'Even' : 'Odd') : id === 'overunder' ? (p.side === 'both' ? `Over ${p.over_digit} or Under ${p.under_digit}` : p.side === 'over' ? `Over ${p.over_digit}` : `Under ${p.under_digit}`) : (p.side === 'match' ? 'Matches' : 'Differs') + (p.digit_src === 'user' ? ' ' + p.digit : p.digit_src === 'random' ? ' · random digit' : ' · market digit');
   return { id, name: v.name, mono: BOT[id].mono, running: v.running, open: v.open, on: v.on, state: v.state, msg: v.msg, halt: v.halt_reason, day: v.day || {}, ses: v.sessions, params: p, next: v.next, step: v.step || 0,
     recent: v.recent || [], stats: v.stats || {}, pos: v.position, analysis: v.analysis, view: v, mgFactor: v.mg_factor, ratio: v.payout_ratio, started_at: v.started_at,
@@ -335,7 +335,7 @@ function renderHome() {
 async function startStop(id) { const st = R.st; if (!st) return; const x = botOf(st, id); if (!x) return;
   if (x.on) { try { await R.stop(id); toast({ level: 'info', title: x.name + ' stopping', text: x.open ? 'Waiting for the open trade to settle' : '' }); } catch (e) { errToast(e); } return; }
   if (id === 'ats' && isReal(st)) { if (!(await ask({ title: 'Start on real money?', text: 'Rise and Fall will trade your real balance.', real: true, ok: 'Start' }))) return; }
-  if (id === 'atsbot' && isReal(st)) { const p = x.params; if (!(await ask({ title: 'Start ATS Bot on real money?', text: `It trades your real balance: ${money(p.stake)} stake, ×${p.mg_factor} after a loss, stops for the day at +${money(p.target)} or when the daily loss cap is reached.`, real: true, ok: 'Start on Real' }))) return; }
+  if (id === 'atsbot' && isReal(st)) { const p = x.params; if (!(await ask({ title: 'Start ATS Bot on real money?', text: p.ses_on ? `It trades your real balance: ${money(p.stake)} stake, ${p.ses_count} sessions of +${money(p.ses_tp)} / −${money(p.ses_sl)}, daily lock +${money(p.day_tp || p.target)} / stop −${money(p.day_sl)}.` : `It trades your real balance: ${money(p.stake)} stake, ×${p.mg_factor} after a loss, stops for the day at +${money(p.target)} or when the daily loss cap is reached.`, real: true, ok: 'Start on Real' }))) return; }
   try { await R.start(id); } catch (e) { errToast(e); } }
 /** Everything running: Deriv bots that are on plus the MT5 EA when it is allowed to trade. */
 function runningNames(st) { const M = window.ATSMT5 && window.ATSMT5.data(); return (st ? allBots(st).filter(x => x.on).map(x => x.name) : []).concat(M && M.control === 'run' ? ['MT5'] : []); }
@@ -459,46 +459,54 @@ function abChip(x) { const o = x.outcome, lk = abLock(x); if (lk) return lk.stat
 function abStatus(x) { const td = x.ab.today || {}, lk = abLock(x);
   if (lk) return lk.text;
   if (x.on && !x.running) return 'Finishing the last trade…';
-  if (x.running) return x.pos ? `Trade open · ${money(x.pos.stake)}` : /^(Analysing|Waiting|Cooling|Warming)/.test(x.msg || '') ? x.msg : td.trades ? `Trading · ${td.trades} trade${td.trades === 1 ? '' : 's'} today` : 'Reading the market…';
+  if (x.running) return x.pos ? `Trade open · ${money(x.pos.stake)}` : /^(Analysing|Waiting|Cooling|Warming|Session |Day locked|Day stopped)/.test(x.msg || '') ? x.msg : td.trades ? `Trading · ${td.trades} trade${td.trades === 1 ? '' : 's'} today` : 'Reading the market…';
   if (x.outcome === 'halted') return x.msg || 'Stopped';
   return 'Ready'; }
-const abAnalysing = x => !!(x.running && !x.pos && /^(Analysing|Waiting|Cooling|Warming)/.test(x.msg || ''));
+const abAnalysing = x => !!(x.running && !x.pos && /^(Analysing|Waiting|Cooling|Warming|Session |Day locked|Day stopped)/.test(x.msg || ''));
 function abBar(pnl, target) { const t = Math.max(0.01, +target || 1), w = Math.max(0, Math.min(1, (+pnl || 0) / t)) * 100;
   return `<div class="ab-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(w)}"><i style="width:${w.toFixed(1)}%"></i></div>`; }
 const abWr = td => td.trades ? Math.round(td.wins / td.trades * 100) + '%' : '—';
-function abCardHtml(x, real) { const [cc, ct] = abChip(x), td = x.ab.today || {}, t = +x.params.target || 1, lk = abLock(x), dis = R.busy || (x.open && !x.running) || (!x.on && !!lk);
+function abCardHtml(x, real) { const [cc, ct] = abChip(x), td = x.ab.today || {}, t = +x.params.target || 1, lk = abLock(x), dis = R.busy || (x.open && !x.running) || (!x.on && !!lk), d = x.day || {}, ss = x.ses;
+  const bar = ss && ss.on ? dayBar(td.pnl, d.stop != null ? d.stop : x.params.day_sl, d.lock != null ? d.lock : t) : abBar(td.pnl, t);
   return `<article class="bcard ab-card${x.on ? ' on' : ''}" data-bot="atsbot">
-    <header class="bc-h"><span class="mono ab-mono">${AB_ICON}</span><div class="bc-t"><b>ATS Bot</b><small>Auto trading · target ${money(t)}</small></div><span class="chip ${cc}">${ct}</span></header>
+    <header class="bc-h"><span class="mono ab-mono">${AB_ICON}</span><div class="bc-t"><b>ATS Bot</b><small>Auto trading · ${ss && ss.on ? ss.count + ' sessions · ' : ''}target ${money(t)}</small></div><span class="chip ${cc}">${ct}</span></header>
     <div class="bc-m"><div><span class="eyebrow">Today</span><b class="${cls(td.pnl)}">${money(td.pnl || 0, true)}</b></div><div><span class="eyebrow">Wins</span><b>${td.wins || 0}</b></div><div><span class="eyebrow">Losses</span><b>${td.losses || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${abWr(td)}</b></div></div>
-    ${abBar(td.pnl, t)}
-    <div class="bc-s"><span${abAnalysing(x) ? ' class="ab-analysing"' : ''}>${!x.on && lk ? I.lock : ''}${esc(abStatus(x))}</span><span class="ab-pct">${Math.round((x.ab.progress || 0) * 100)}%</span></div>
+    ${bar}
+    <div class="bc-s"><span${abAnalysing(x) ? ' class="ab-analysing"' : ''}>${!x.on && lk ? I.lock : ''}${esc(abStatus(x))}</span>${ss && ss.on ? sesDots(ss, d.state) : `<span class="ab-pct">${Math.round((x.ab.progress || 0) * 100)}%</span>`}</div>
     <footer class="bc-f"><button type="button" class="btn ${x.on ? 'ghost' : real ? 'real' : 'primary'} sm" data-act="go"${dis ? ' disabled' : ''}>${x.on ? (x.running ? I.stop + 'Stop' : 'Stopping…') : lk ? I.lock + 'Locked' : I.play + 'Start'}</button><button type="button" class="btn ghost sm" data-act="open">Open${I.chev}</button></footer>
   </article>`; }
-const AB_SCHEMA = [{ title: 'Parameters', fields: [
-  nm('stake', 'Stake', '$', 'First trade of every chain'),
-  nm('payout_pct', 'Payout', '%', 'Profit per win; the recovery stake is sized from live prices'),
-  nm('target', 'Daily target', '$', 'Locks for the day when today is up this much'),
-  it('max_consec_losses', 'Stop after', 'losses', 'Losses in a row that count as one stop'),
-  it('max_stops', 'Stops per day', '', 'Stop events that lock the day'),
-  sw('martingale', 'Martingale', 'Off is a flat stake'),
-  sw('smart_mg', 'Smart Martingale', 'Size or skip a recovery so it cannot pass the daily stop', d => d.martingale !== false),
-  it('cooloff_min', 'Cool-off after a stop', 'min', 'Wait before trading again'),
-  it('pause_win', 'Pause after win', 's', 'Wait, then a fresh read'),
-  it('pause_loss', 'Pause after loss', 's', 'Wait before the recovery trade'),
-  sw('patient', 'Patient mode', 'Space trades through the day'),
-  it('warmup_min', 'Warm-up after 00:00', 'min', 'Wait after 00:00 before the first trade', d => d.patient !== false),
-  it('gap_min', 'Gap between trades', 'min', 'Minimum wait after a win', d => d.patient !== false),
-  it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false)] }];
+const AB_SCHEMA = [
+  { title: 'Parameters', fields: [
+    nm('stake', 'Stake', '$', 'First trade of every chain'),
+    nm('payout_pct', 'Payout', '%', 'Profit per win; the recovery stake is sized from live prices'),
+    nm('target', 'Daily target', '$', 'Locks for the day when today is up this much'),
+    nm('day_sl', 'Daily stop', '$', 'Locks for the day when today is down this much', sesOn),
+    it('max_consec_losses', 'Stop after', 'losses', 'Losses in a row that count as one stop'),
+    it('max_stops', 'Stops per day', '', 'Stop events that lock the day', d => !d.ses_on),
+    sw('martingale', 'Martingale', 'Off is a flat stake'),
+    sw('smart_mg', 'Smart Martingale', 'Size or skip a recovery so it cannot pass the daily stop', d => d.martingale !== false),
+    it('cooloff_min', 'Cool-off after a stop', 'min', 'Wait before trading again', d => !d.ses_on),
+    it('pause_win', 'Pause after win', 's', 'Wait, then a fresh read'),
+    it('pause_loss', 'Pause after loss', 's', 'Wait before the recovery trade'),
+    sw('patient', 'Patient mode', 'Space trades through the day'),
+    it('warmup_min', 'Warm-up after 00:00', 'min', 'Wait after 00:00 before the first trade', d => d.patient !== false),
+    it('gap_min', 'Gap between trades', 'min', 'Minimum wait after a win', d => d.patient !== false),
+    it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false)] },
+  { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn)] }];
 let abForm = null, abOpen = false, lastAbHero = '', lastAbRec = '';
-const abVals = p => ({ stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1 });
+const abVals = p => ({ stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1,
+  ses_on: !!p.ses_on, ses_count: p.ses_count != null ? p.ses_count : 4, ses_tp: p.ses_tp != null ? p.ses_tp : 4.2, ses_sl: p.ses_sl != null ? p.ses_sl : 2.1, ses_pause: p.ses_pause != null ? p.ses_pause : 60, day_sl: +p.day_sl > 0 && +p.day_sl < 1e6 ? +p.day_sl : 8.4 });
 let abRec = null; // v4.17: recovery sized by the server from live quotes (stakes, factor, worst)
 function abWorst(d) { const s = +d.stake, pct = +d.payout_pct, n = Math.round(+d.max_consec_losses), k = Math.max(1, Math.round(+d.max_stops || 1)); if (!(s > 0 && pct > 0 && n >= 1 && n <= 20)) return '';
   const r = abRec, same = r && r.stakes && r.stakes[0] === s && r.stakes.length === n;
   let ch = same ? r.stakes.slice() : null;
   if (!ch) { const prof = Math.ceil(s * (1 + pct / 100) * 100 - 1e-6) / 100 - s, ratio = r && r.ratio ? r.ratio : 0.27; ch = [s]; let loss = s;
     for (let i = 1; i < n; i++) { const st = Math.ceil((loss + prof) / ratio * 100) / 100; ch.push(st); loss += st; } }
-  const chain = ch.reduce((a, b) => a + b, 0), worst = Math.round(chain * k * 100) / 100, ap = same ? '' : '≈ ';
+  const chain = ch.reduce((a, b) => a + b, 0), ap = same ? '' : '≈ ';
   const rec = n > 1 ? `Recovery ${ap}${money(ch[1])} (×${(ch[1] / s).toFixed(2)}) · ` : '';
+  if (d.ses_on) { const sl = +d.ses_sl || chain, cnt = Math.max(1, Math.round(+d.ses_count || 1)), day = +d.day_sl > 0 && +d.day_sl < 1e6 ? +d.day_sl : sl * cnt;
+    return `${rec}session stop −${money(sl)} · ${cnt} session${cnt === 1 ? '' : 's'} · daily stop −${money(day)}`; }
+  const worst = Math.round(chain * k * 100) / 100;
   return `${rec}worst case for one day −${ap}${money(worst)}${k > 1 ? ' · ' + k + ' stops' : ''}`; }
 function abMountForm(x) { if (abForm) return; $('abSave').hidden = true;
   abForm = new FormCtl($('abForm'), AB_SCHEMA, abVals(x.params), { prefix: 'ab', onChange: f => { $('abSave').hidden = !f.dirty; $('abWorst').textContent = abWorst(f.draft); } });
@@ -530,12 +538,14 @@ $('abSaveBtn').onclick = async () => { if (!abForm || !R.st) return; const ch = 
   catch (e) { errToast(e); } btn.disabled = false; };
 function renderAB() { const st = R.st; if (!st) return; const x = botOf(st, 'atsbot'); if (!x) { go('home'); return; }
   const real = isReal(st), td = x.ab.today || {}, t = +x.params.target || 1, [cc, ct] = abChip(x), lv = Math.round((x.ab.progress || 0) * 100), lk = abLock(x);
-  const locked = !x.on && !!lk, dis = R.busy || (x.open && !x.running) || locked;
+  const locked = !x.on && !!lk, dis = R.busy || (x.open && !x.running) || locked, d = x.day || {}, ss = x.ses;
   const btn = x.on ? (x.running ? I.stop + '<span>Stop</span>' : '<span>Stopping…</span>') : locked ? I.lock + '<span>Locked</span>' : I.play + '<span>Start</span>';
+  const bar = ss && ss.on ? dayBar(td.pnl, d.stop != null ? d.stop : x.params.day_sl, d.lock != null ? d.lock : t) : abBar(td.pnl, t);
+  const ses = ss && ss.on ? `<div class="ses-row"><span>${d.state !== 'trading' || ss.done >= ss.count ? `${Math.min(ss.done, ss.count)}/${ss.count} sessions` : `Session ${ss.current}/${ss.count} · ${money(ss.pnl, true)}`}${ss.until ? ' · next ' + hm(ss.until) : ''}</span>${sesDots(ss, d.state)}</div>` : '';
   const hero = `<section class="card ab-hero${x.on ? ' is-on' : ''}${real ? ' is-real' : ''}">
       <div class="ab-top"><span class="ab-logo">${AB_ICON}</span><div class="ab-id"><b>ATS Bot</b><small>Auto trading · ${real ? 'Real' : 'Demo'}</small></div><span class="chip ${cc}">${ct}</span></div>
       <div class="ab-row"><div><span class="eyebrow">Today</span><b class="ab-pnl ${cls(td.pnl)}">${money(td.pnl || 0, true)}</b></div><div class="lv-r"><span class="eyebrow">All time</span><b class="${cls(x.stats.pnl)}">${money((x.stats && x.stats.pnl) || 0, true)}</b><small>${(x.stats && x.stats.n) || 0} trades · ${pct(x.stats && x.stats.winrate, 0)}</small></div></div>
-      ${abBar(td.pnl, t)}
+      ${bar}${ses}
       <div class="ab-lv"><span>${lv}% of target</span><span>${money(Math.max(0, t - (+td.pnl || 0)))} to go</span></div>
       <div class="ab-stats"><div><span class="eyebrow">Wins</span><b class="up">${td.wins || 0}</b></div><div><span class="eyebrow">Losses</span><b class="${td.losses ? 'dn' : ''}">${td.losses || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${abWr(td)}</b></div><div><span class="eyebrow">Trades</span><b>${td.trades || 0}</b></div></div>
       <div class="ab-act"><div class="ab-st"><p class="ab-msg${locked ? ' locked' : ''}${abAnalysing(x) ? ' analysing' : ''}">${locked ? I.lock : ''}<span>${esc(abStatus(x))}</span></p>${sinceHtml(x.started_at)}${!real && x.ab.can_reset && (lk || td.trades) ? `<button type="button" class="ab-reset" id="abReset"${R.busy ? ' disabled' : ''}>${AB_RESET}<span>Reset day</span></button>` : ''}</div>

@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.11';
+const APP_VER = '4.24.13';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.11';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=52', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=53', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;

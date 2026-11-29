@@ -12,13 +12,23 @@
     m.onclick = () => { if (inShell) up({ type: 'ats:menu' }); else location.href = './index.html'; };
     brand.parentNode.insertBefore(m, brand);
   }
+  /* Theme (v4.25): Auto keeps following the phone after resume (iOS PWAs miss change events);
+   * the setting key 'ats.theme2' is shared with the Analyzer, so only the choice is passed, never the colour. */
+  const KEY = 'ats.theme2', mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+  const pref = () => { try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : 'auto'; } catch (e) { return 'auto'; } };
+  const want = () => { const p = pref(); return p === 'dark' || (p === 'auto' && (mq ? mq.matches : true)) ? 'dark' : 'light'; };
+  const recheck = () => { if (!document.hidden && window.ATSApp && root.dataset.theme !== want()) window.ATSApp.setTheme(pref()); };
+  if (mq) { if (mq.addEventListener) mq.addEventListener('change', recheck); else if (mq.addListener) mq.addListener(recheck); }
+  document.addEventListener('visibilitychange', recheck); window.addEventListener('pageshow', recheck); window.addEventListener('focus', recheck);
+  window.addEventListener('storage', e => { if (e.key === KEY && window.ATSApp) window.ATSApp.setTheme(pref()); });
+  setInterval(recheck, 2000);
   if (!inShell) return;
-  let last = root.dataset.theme;
-  new MutationObserver(() => { const t = root.dataset.theme; if (t && t !== last) { last = t; up({ type: 'ats:theme', theme: t }); } }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  let lastPref = pref();
+  new MutationObserver(() => { const p = pref(); if (p !== lastPref) { lastPref = p; up({ type: 'ats:theme', pref: p }); } }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data) return; const d = e.data;
     if (d.type === 'ats:insets') { root.style.setProperty('--sat', (d.top || 0) + 'px'); root.style.setProperty('--sab', (d.bottom || 0) + 'px'); }
-    if (d.type === 'ats:theme' && d.theme && d.theme !== root.dataset.theme && window.ATSApp) { last = d.theme; window.ATSApp.setTheme(d.theme); }
+    if (d.type === 'ats:theme' && d.pref && window.ATSApp) { lastPref = d.pref; window.ATSApp.setTheme(d.pref); }
     if (d.type === 'go' && d.go && window.ATSApp) { const [v, a] = String(d.go).split(':'); window.ATSApp.go(v, a); }
   });
   up({ type: 'ats:ready' });

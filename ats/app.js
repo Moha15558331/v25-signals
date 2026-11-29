@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.10';
+const APP_VER = '4.24.11';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.10';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=51', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=52', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -218,7 +218,7 @@ const RF_SCHEMA = [
   { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] },
   { title: 'Daily limits', fields: [nm('day_tp', 'Daily lock', '$'), nm('day_sl', 'Daily stop', '$'), it('max_consec_losses', 'Max losses in a row')] },
 ];
-const MG_MODES = { evenodd: [['fixed', 'Factor'], ['payout', 'From payout']], overunder: [['digit', 'Auto (per digit)'], ['fixed', 'Factor'], ['payout', 'From payout']], matchdiff: [['side', 'Auto (×1.1 / ×11)'], ['fixed', 'Factor'], ['payout', 'From payout']] };
+const MG_MODES = { evenodd: [['fixed', 'Factor'], ['payout', 'From payout']], overunder: [['digit', 'Auto (per digit)'], ['fixed', 'Factor'], ['payout', 'From payout']], matchdiff: [['live', 'Live recovery'], ['side', 'Auto (×1.1 / ×11)'], ['fixed', 'Factor'], ['payout', 'From payout']] };
 function dgSchema(id) {
   const side = { evenodd: [['both', 'Both'], ['even', 'Even'], ['odd', 'Odd']], overunder: [['both', 'Both'], ['over', 'Over'], ['under', 'Under']], matchdiff: [['differ', 'Differs'], ['match', 'Matches']] }[id];
   const digits = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, String(a + i)]);

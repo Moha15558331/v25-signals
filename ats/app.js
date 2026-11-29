@@ -3,19 +3,65 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.2';
+const APP_VER = '4.24.3';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
-  const show = () => { const bar = document.getElementById('updBar'); if (!bar || !bar.hidden) return; bar.hidden = false; bar.onclick = () => location.reload(); };
-  let refreshing = false;
-  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (refreshing || formsBusy()) return; refreshing = true; location.reload(); });
-  const track = reg => {
-    const nudge = sw => { if (!sw) return; try { sw.postMessage('skipWaiting'); } catch (e) { } show(); };
-    if (reg.waiting) nudge(reg.waiting);
-    reg.addEventListener('updatefound', () => { const inst = reg.installing; if (!inst) return; inst.addEventListener('statechange', () => { if (inst.state === 'installed' && navigator.serviceWorker.controller) nudge(reg.waiting || inst); }); });
-    const ping = () => reg.update().catch(() => { }); setInterval(ping, 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+  const el = () => document.getElementById('updBar');
+  const hide = () => { const b = el(); if (b) b.hidden = true; };
+  let refreshing = false, applying = false;
+  const reloadOnce = () => { if (refreshing) return; refreshing = true; try { location.reload(); } catch (e) { location.href = location.href; } };
+  // A new worker took control: reload once. If a field is still focused after Save, wait briefly, then reload anyway so the pill cannot stick.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    if (typeof formsBusy === 'function' && formsBusy()) {
+      const t0 = Date.now();
+      const t = setInterval(() => {
+        if (refreshing) { clearInterval(t); return; }
+        if (!(typeof formsBusy === 'function' && formsBusy()) || Date.now() - t0 > 4000) { clearInterval(t); reloadOnce(); }
+      }, 250);
+      return;
+    }
+    reloadOnce();
+  });
+  const waitingOf = reg => {
+    if (!reg) return null;
+    if (reg.waiting) return reg.waiting;
+    if (reg.installing && reg.installing.state === 'installed' && navigator.serviceWorker.controller) return reg.installing;
+    return null;
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=22', { scope: './' }).then(track).catch(() => { });
+  const nudge = sw => { if (!sw) return; try { sw.postMessage({ type: 'skipWaiting' }); sw.postMessage('skipWaiting'); } catch (e) { } };
+  const show = reg => {
+    const b = el(); if (!b) return;
+    b.hidden = false;
+    b.onclick = async ev => {
+      if (ev) ev.preventDefault();
+      if (applying || refreshing) return;
+      let r = reg;
+      try { r = await navigator.serviceWorker.getRegistration() || reg; } catch (e) { }
+      const sw = waitingOf(r);
+      if (!sw) { hide(); return; }
+      applying = true;
+      nudge(sw);
+      // iOS often does not fire controllerchange after skipWaiting; hard-reload once after a short wait.
+      setTimeout(() => { if (!refreshing) reloadOnce(); }, 1200);
+    };
+  };
+  const sync = reg => { if (waitingOf(reg) && navigator.serviceWorker.controller) show(reg); else hide(); };
+  const track = reg => {
+    sync(reg);
+    if (waitingOf(reg)) nudge(waitingOf(reg));
+    reg.addEventListener('updatefound', () => {
+      const inst = reg.installing; if (!inst) return;
+      inst.addEventListener('statechange', () => {
+        if (inst.state === 'installed' && navigator.serviceWorker.controller) { nudge(reg.waiting || inst); show(reg); }
+        else if (inst.state === 'activated' || inst.state === 'redundant') sync(reg);
+      });
+    });
+    const ping = () => reg.update().then(() => sync(reg)).catch(() => { });
+    setInterval(ping, 60e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+  };
+  const start = () => navigator.serviceWorker.register('./sw.js?v=46', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;

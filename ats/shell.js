@@ -260,8 +260,5 @@ if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai
 // Manual trade + Charts (v5.12.2) — see trade.js, charts.js
 (() => { const t = document.createElement('script'); t.src = './trade.js?v=5'; document.body.appendChild(t); })();
 
-// MT5 chart (v5.12.4) — see mt5chart.js (waits for Charts so showView wraps last)
-(() => {
-  const load = () => { if (window.__anMt5Chart) return; const s = document.createElement('script'); s.src = './mt5chart.js?v=2'; document.body.appendChild(s); };
-  let n = 0; const w = setInterval(() => { n++; if (window.__anCharts || n > 80) { clearInterval(w); load(); } }, 50);
-})();
+// MT5 chart moved to the ATS MT5 details page (mt5.js + mt5chart.js). Drop any leftover Analyzer menu item.
+(() => { const i = document.getElementById('menuMt5Chart'); if (i) i.remove(); const v = document.getElementById('viewMt5Chart'); if (v) v.remove(); })();

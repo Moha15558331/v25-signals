@@ -125,3 +125,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && (M
 window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy: () => M.busy, form: () => M.form };
 loop();
 })();
+
+// MT5 chart (v5.12.5) — opens on this details page; see mt5chart.js
+if (!window.__anMt5Chart) { const s = document.createElement('script'); s.src = './mt5chart.js?v=3'; document.body.appendChild(s); }

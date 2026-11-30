@@ -1,22 +1,58 @@
-/* Deriv Analyzer · MT5 chart (v5.12.4): V25 (1s) candles in an MT5 style, with open-trade boxes (entry / TP / SL / live P/L). */
+/* Deriv ATS · MT5 chart (v5.12.5): opens on the ATS MT5 details page. MT5-style candles, pinch/pan, countdown, clean TP/SL boxes. */
 (() => {
   'use strict';
   if (window.__anMt5Chart) return; window.__anMt5Chart = 1;
   const $ = id => document.getElementById(id);
-  const menu = $('appMenu'), anchor = $('viewCharts') || $('viewAi') || $('viewBots'); if (!menu || !anchor) return;
+  // Moved out of the Analyzer: drop the leftover menu item if an older shell painted it.
+  try { const m = $('menuMt5Chart'); if (m) m.remove(); const v0 = $('viewMt5Chart'); if (v0) v0.remove(); } catch (e) { }
+  const atsView = $('v-mt5') || $('mt5Body');
+  if (!atsView) return;
+
   const WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
-  const SYM = '1HZ25V', SYM_NAME = 'V25 (1s)';
   const TFS = [['M1', 60], ['M5', 300], ['M15', 900], ['M30', 1800], ['H1', 3600], ['H4', 14400], ['D1', 86400]];
-  const S = { tf: localStorage.getItem('an.mt5.tf') || 'M5', ideas: localStorage.getItem('an.mt5.ideas') === '1', c: [], visible: false, pip: 2, pos: [], deals: [], acc: null, sym: null, err: '', exits: [] };
-  const light = () => document.body.classList.contains('theme-light');
+  const MARKETS = [
+    ['Volatility 10 (1s) Index', '1HZ10V', 'Constant Volatility of 10% with a tick every 1 second'],
+    ['Volatility 15 (1s) Index', '1HZ15V', 'Constant Volatility of 15% with a tick every 1 second'],
+    ['Volatility 25 (1s) Index', '1HZ25V', 'Constant Volatility of 25% with a tick every 1 second'],
+    ['Volatility 30 (1s) Index', '1HZ30V', 'Constant Volatility of 30% with a tick every 1 second'],
+    ['Volatility 50 (1s) Index', '1HZ50V', 'Constant Volatility of 50% with a tick every 1 second'],
+    ['Volatility 75 (1s) Index', '1HZ75V', 'Constant Volatility of 75% with a tick every 1 second'],
+    ['Volatility 90 (1s) Index', '1HZ90V', 'Constant Volatility of 90% with a tick every 1 second'],
+    ['Volatility 100 (1s) Index', '1HZ100V', 'Constant Volatility of 100% with a tick every 1 second'],
+    ['Volatility 250 (1s) Index', '1HZ250V', 'Constant Volatility of 250% with a tick every 1 second'],
+    ['Volatility 10 Index', 'R_10', 'Constant Volatility of 10%'],
+    ['Volatility 25 Index', 'R_25', 'Constant Volatility of 25%'],
+    ['Volatility 50 Index', 'R_50', 'Constant Volatility of 50%'],
+    ['Volatility 75 Index', 'R_75', 'Constant Volatility of 75%'],
+    ['Volatility 100 Index', 'R_100', 'Constant Volatility of 100%'],
+    ['Jump 10 Index', 'JD10', 'Jumps of 10 with a tick every 1 second'],
+    ['Jump 25 Index', 'JD25', 'Jumps of 25 with a tick every 1 second'],
+    ['Jump 50 Index', 'JD50', 'Jumps of 50 with a tick every 1 second'],
+    ['Jump 75 Index', 'JD75', 'Jumps of 75 with a tick every 1 second'],
+    ['Jump 100 Index', 'JD100', 'Jumps of 100 with a tick every 1 second'],
+    ['Crash 300 Index', 'CRASH300N', 'Crash 300 Index'],
+    ['Crash 500 Index', 'CRASH500N', 'Crash 500 Index'],
+    ['Crash 1000 Index', 'CRASH1000N', 'Crash 1000 Index'],
+    ['Boom 300 Index', 'BOOM300N', 'Boom 300 Index'],
+    ['Boom 500 Index', 'BOOM500N', 'Boom 500 Index'],
+    ['Boom 1000 Index', 'BOOM1000N', 'Boom 1000 Index']
+  ];
+  const nz = s => String(s || '').toLowerCase().replace(/volatility/g, 'v').replace(/index/g, '').replace(/[^a-z0-9]+/g, '');
+  function resolve(raw) {
+    const q = String(raw || '').trim(); if (!q) return MARKETS[2];
+    const n = nz(q), u = q.toUpperCase().replace(/\s+/g, '');
+    let hit = MARKETS.find(m => m[1] === u || nz(m[0]) === n || m[1].toLowerCase() === q.toLowerCase());
+    if (!hit) hit = MARKETS.find(m => nz(m[0]).includes(n) || n.includes(nz(m[0])) || m[1].toLowerCase() === n);
+    return hit || [q, /^[A-Z0-9_]+$/.test(u) ? u : '1HZ25V', q];
+  }
+  const S = { mt5Name: MARKETS[2][0], deriv: '1HZ25V', sub: MARKETS[2][2], tf: localStorage.getItem('an.mt5.tf') || 'M5', ideas: localStorage.getItem('an.mt5.ideas') === '1', c: [], visible: false, pip: 2, pos: [], deals: [], acc: null, sym: null, err: '', exits: [], pick: false };
+  const light = () => (document.documentElement.dataset.theme || (document.body.classList.contains('theme-dark') ? 'dark' : 'light')) !== 'dark';
   const pal = () => light()
-    ? { bg: '#ffffff', grid: '#d8d8d8', axis: '#555555', up: '#00a651', dn: '#e03636', wick: '#1a1a1a', tagBg: '#1a1a1a', tagTx: '#fff', sup: '0,166,81', res: '224,54,54', fib: '#c88700', txt: '#1a1a1a', cdBg: '#ececec', cdTx: '#333', cdHot: '#fff', entry: '#3a3a3a', entryTx: '#fff', tpBg: '0,166,81', slBg: '176,40,40', liveUp: '0,166,81', liveDn: '224,54,54' }
-    : { bg: '#0e1621', grid: '#1e2a3d', axis: '#6b7c93', up: '#2ee59d', dn: '#ff5c6c', wick: '#8aa0b8', tagBg: '#f4f7fb', tagTx: '#0b1220', sup: '46,229,157', res: '255,92,108', fib: '#fbbf24', txt: '#e8edf5', cdBg: '#253246', cdTx: '#c9d4e3', cdHot: '#0b1220', entry: '#2a3344', entryTx: '#e8edf5', tpBg: '46,229,157', slBg: '176,50,60', liveUp: '46,229,157', liveDn: '255,92,108' };
-  const fx = v => v == null || !isFinite(v) ? '—' : (+v).toFixed(S.pip);
-  const money = (v, sign) => { if (v == null || !isFinite(+v)) return '—'; const n = +v, s = n > 0 && sign ? '+' : n < 0 ? '-' : (sign ? '+' : ''); return s + '$' + Math.abs(n).toFixed(2); };
+    ? { bg: '#ffffff', grid: '#ececec', axis: '#8a8a8a', up: '#26a69a', dn: '#ef5350', tag: '#26a69a', tagTx: '#fff', sup: '38,166,154', res: '239,83,80', fib: '#c88700', txt: '#222', tp: '46,180,110', sl: '229,57,53', entry: '#616161' }
+    : { bg: '#000000', grid: '#1a1a1a', axis: '#8e8e8e', up: '#26a69a', dn: '#ef5350', tag: '#26a69a', tagTx: '#fff', sup: '38,166,154', res: '239,83,80', fib: '#fbbf24', txt: '#e0e0e0', tp: '46,180,110', sl: '229,57,53', entry: '#9e9e9e' };
+  const fx = v => v == null || !isFinite(v) ? '—' : (+v).toFixed(S.pip > 2 ? Math.min(S.pip, 5) : 2);
+  const money = (v, sign) => { if (v == null || !isFinite(+v)) return '—'; const n = +v, s = n > 0 && sign ? '+' : n < 0 ? '−' : (sign ? '+' : ''); return s + '$' + Math.abs(n).toFixed(2); };
   const r2 = x => Math.round((+x + 1e-9) * 100) / 100;
-  const ptsOf = (a, b) => { const pt = (S.sym && +S.sym.point) || Math.pow(10, -S.pip); return Math.round(Math.abs((+a) - (+b)) / pt); };
-  const fmtPts = n => !isFinite(n) ? '—' : Math.abs(n) >= 1000 ? Math.round(n).toLocaleString('en-US') : String(Math.round(n));
 
   let coreP = null;
   const core = () => window.V25Core ? Promise.resolve(window.V25Core) : (coreP = coreP || new Promise((res, rej) => {
@@ -35,71 +71,99 @@
     return { dir, high, low, r618: retr(0.618), r786: retr(0.786) };
   }
 
-  const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-  const base = () => (get('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, '');
-  async function api(method, p) {
-    const key = get('ats.server.key'); if (!key) throw new Error('Sign in first');
-    const r = await fetch(base() + p, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + key } });
-    const d = await r.json().catch(() => null); if (!r.ok || !d || d.ok === false) throw new Error((d && d.error) || ('Server ' + r.status)); return d;
+  /* ---------- mount on the ATS MT5 details page ---------- */
+  const page = $('v-mt5');
+  if (!$('m5cHost')) {
+    const host = document.createElement('div'); host.id = 'm5cHost';
+    const body = $('mt5Body');
+    if (body && body.parentNode) body.parentNode.insertBefore(host, body);
+    else page.appendChild(host);
   }
-
-  /* ---------- view ---------- */
-  const view = document.createElement('div'); view.className = 'view'; view.id = 'viewMt5Chart'; view.hidden = true;
-  view.innerHTML = `
-    <div class="page-head"><button type="button" class="menu-btn" id="menuBtnMt5c" aria-label="Open menu">☰</button><h1 class="page-title">MT5 <small id="m5cSym">${SYM_NAME}</small></h1></div>
-    <div class="m5c-strip" id="m5cStrip"><span class="m5c-k">Bal <b id="m5cBal">—</b></span><span class="m5c-k">Eq <b id="m5cEq">—</b></span><span class="m5c-k">P/L <b id="m5cPl">—</b></span><span class="m5c-badge" id="m5cBadge"></span></div>
-    <div class="m5c-bar"><div class="m5c-tfs" id="m5cTfs">${TFS.map(t => `<button type="button" data-tf="${t[0]}">${t[0]}</button>`).join('')}</div><span class="m5c-px" id="m5cPx">—</span><button type="button" class="m5c-bulb" id="m5cBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button></div>
-    <div class="m5c-wrap" id="m5cWrap"><canvas id="m5cCanvas"></canvas><button type="button" class="m5c-live" id="m5cLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></div>
+  const host = $('m5cHost');
+  host.innerHTML = `
+    <div class="m5c-wrap" id="m5cWrap">
+      <canvas id="m5cCanvas"></canvas>
+      <div class="m5c-head" id="m5cHead">
+        <button type="button" class="m5c-sym" id="m5cSymBtn" aria-label="Market"><span id="m5cSymName">Volatility 25 (1s) Index</span> <i>▾</i> <b id="m5cTfLab">M5</b></button>
+        <div class="m5c-sub" id="m5cSub">Constant Volatility of 25% with a tick every 1 second</div>
+      </div>
+      <button type="button" class="m5c-bulb" id="m5cBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
+      <button type="button" class="m5c-live" id="m5cLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+      <div class="m5c-pop" id="m5cPop" hidden></div>
+    </div>
     <div class="m5c-idea" id="m5cIdea" hidden></div>`;
-  anchor.parentNode.insertBefore(view, anchor.nextSibling);
   const st = document.createElement('style');
   st.textContent = `
-#viewMt5Chart .page-title{color:var(--text)!important;display:flex;align-items:baseline;gap:8px}#viewMt5Chart .page-title small{font-size:12px;font-weight:600;color:var(--muted)}
-.m5c-strip{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:7px 10px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);font-variant-numeric:tabular-nums;min-width:0;overflow:hidden}
-.m5c-k{font-size:11.5px;color:var(--muted);font-weight:600;white-space:nowrap}.m5c-k b{color:var(--text);font-weight:800;font-size:13px;margin-left:3px}
-.m5c-k b.up{color:var(--green)}.m5c-k b.dn{color:var(--red)}
-.m5c-badge{margin-left:auto;height:18px;padding:0 7px;border-radius:999px;background:var(--bg3);color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.06em;display:inline-flex;align-items:center}
-.m5c-badge.real{background:var(--ap-gold-bg,rgba(251,191,36,.13));color:var(--ap-gold,#fbbf24)}.m5c-badge.off{opacity:.7}
-.m5c-bar{display:flex;gap:6px;align-items:center;margin-bottom:8px;min-width:0}
-.m5c-tfs{display:flex;gap:4px;align-items:center;flex:1;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}.m5c-tfs::-webkit-scrollbar{display:none}
-.m5c-tfs button{height:26px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);color:var(--text2);font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;flex:none}
-.m5c-tfs button.on{background:var(--green-bg);border-color:var(--green);color:var(--green)}
-.m5c-px{font-size:13.5px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;flex:none}
-.m5c-bulb{flex:none;width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);color:var(--muted);display:grid;place-items:center;cursor:pointer}
-.m5c-bulb.on{color:var(--ap-gold,#fbbf24);border-color:var(--ap-gold,#fbbf24);background:rgba(251,191,36,.12)}
-.m5c-wrap{position:relative;height:min(68vh,560px);background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden;touch-action:none}
-body.theme-light .m5c-wrap{background:#fff}
-body.theme-dark .m5c-wrap{background:#0e1621}
+#m5cHost{margin:0 calc(-1 * var(--pad,16px)) 12px}
+.m5c-wrap{position:relative;height:min(56vh,480px);background:#fff;overflow:hidden;touch-action:none;border-top:1px solid var(--line,rgba(0,0,0,.08));border-bottom:1px solid var(--line,rgba(0,0,0,.08))}
+html[data-theme=dark] .m5c-wrap,body.theme-dark .m5c-wrap{background:#000}
 .m5c-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.m5c-live{position:absolute;right:80px;bottom:28px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--bg3);color:var(--text);display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}.m5c-live[hidden]{display:none}
-.m5c-idea{margin-top:10px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
-.m5c-idea .h{font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px}
-.m5c-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}.m5c-idea .r:first-of-type{border-top:0}
-.m5c-idea .r b{font-weight:700;color:var(--text)}.m5c-idea .s{color:var(--green)}.m5c-idea .x{color:var(--red)}.m5c-idea .g{color:var(--ap-gold,#d97706)}`;
+.m5c-head{position:absolute;left:8px;top:6px;z-index:3;max-width:70%;pointer-events:none;text-align:left}
+.m5c-sym{pointer-events:auto;border:0;background:none;padding:0;margin:0;color:#757575;font:600 11.5px/1.25 system-ui,-apple-system,sans-serif;display:flex;align-items:center;gap:4px;cursor:pointer;text-align:left}
+html[data-theme=dark] .m5c-sym,body.theme-dark .m5c-sym{color:#9e9e9e}
+.m5c-sym i{font-style:normal;font-size:9px;opacity:.8}.m5c-sym b{font-weight:700;color:inherit;margin-left:2px}
+.m5c-sub{margin-top:1px;font:400 10px/1.3 system-ui,-apple-system,sans-serif;color:#9e9e9e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m5c-bulb{position:absolute;top:6px;right:78px;z-index:3;width:26px;height:26px;border:0;background:none;color:#9e9e9e;display:grid;place-items:center;cursor:pointer;padding:0}
+.m5c-bulb.on{color:#c88700}
+.m5c-live{position:absolute;right:78px;bottom:26px;z-index:3;width:26px;height:26px;border-radius:50%;border:1px solid var(--line,rgba(0,0,0,.12));background:rgba(255,255,255,.9);color:#333;display:grid;place-items:center;cursor:pointer}
+html[data-theme=dark] .m5c-live,body.theme-dark .m5c-live{background:rgba(20,20,20,.9);color:#eee;border-color:#333}
+.m5c-live[hidden],.m5c-pop[hidden]{display:none}
+.m5c-pop{position:absolute;left:8px;top:36px;z-index:5;max-height:260px;overflow:auto;min-width:220px;background:var(--s1,#fff);border:1px solid var(--line,rgba(0,0,0,.12));border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px}
+html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;border-color:#333}
+.m5c-pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;font:600 12px system-ui;color:inherit;cursor:pointer}
+.m5c-pop button.on{background:rgba(38,166,154,.14);color:#26a69a}
+.m5c-pop.tf{min-width:72px;display:flex;flex-direction:column}
+.m5c-idea{margin:0 var(--pad,16px) 12px;background:var(--s1,#fff);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.m5c-idea .h{font-size:13px;font-weight:700;margin-bottom:6px}
+.m5c-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--tx2,#666);font-variant-numeric:tabular-nums}.m5c-idea .r:first-of-type{border-top:0}
+.m5c-idea .r b{font-weight:700;color:var(--tx,#111)}.m5c-idea .s{color:#26a69a}.m5c-idea .x{color:#ef5350}.m5c-idea .g{color:#c88700}`;
   document.head.appendChild(st);
 
-  const item = document.createElement('button'); item.type = 'button'; item.className = 'app-menu-item'; item.id = 'menuMt5Chart'; item.textContent = 'MT5';
-  const after = $('menuCharts') || $('menuTrade') || menu.querySelector('.app-menu-item[data-view="bots"]');
-  (after || menu.firstChild).insertAdjacentElement('afterend', item);
-  $('menuBtnMt5c').addEventListener('click', () => { if (typeof openMenu === 'function') openMenu(); });
-  const prevShow = window.showView;
-  function showMt5() {
-    try { if (window.DerivShell) window.DerivShell.closeATS(); } catch (e) { }
-    if (typeof prevShow === 'function') prevShow('viewMt5Chart');
-    view.hidden = false; view.classList.add('active');
-    menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
-    S.visible = true; syncUI(); load(); poll(true);
+  function setMarket(raw, userPick) {
+    const m = resolve(raw); S.mt5Name = m[0]; S.deriv = m[1]; S.sub = m[2]; if (userPick) S.pick = true;
+    $('m5cSymName').textContent = S.mt5Name;
+    $('m5cSub').textContent = S.sub;
+    const span = page && page.querySelector('.page-title span'); if (span) span.textContent = S.mt5Name.replace(' Index', '') + ' CFD';
   }
-  window.showView = function (id) { if (id === 'viewMt5Chart') return showMt5(); hide(); return typeof prevShow === 'function' ? prevShow.apply(this, arguments) : undefined; };
-  function hide() { view.hidden = true; view.classList.remove('active'); item.classList.remove('active'); S.visible = false; }
-  item.addEventListener('click', () => window.showView('viewMt5Chart'));
-  menu.querySelectorAll('.app-menu-item[data-view]').forEach(b => b.addEventListener('click', hide));
+  function configuredSymbol() {
+    const d = window.ATSMT5 && window.ATSMT5.data && window.ATSMT5.data();
+    const ea = d && d.ea || {};
+    const inp = $('m5_symbol');
+    return (inp && inp.value && inp.value.trim()) || (ea.settings && ea.settings.symbol) || (ea.symbol && ea.symbol.name) || S.mt5Name;
+  }
+  function followConfig() {
+    if (S.pick) return;
+    const raw = configuredSymbol(), next = resolve(raw);
+    if (next[1] !== S.deriv) { setMarket(raw, false); if (S.visible) load(); }
+    else setMarket(raw, false);
+  }
+  setMarket(configuredSymbol(), false);
 
   function syncUI() {
-    document.querySelectorAll('#m5cTfs button').forEach(b => b.classList.toggle('on', b.dataset.tf === S.tf));
+    $('m5cTfLab').textContent = S.tf;
     $('m5cBulb').classList.toggle('on', S.ideas); $('m5cIdea').hidden = !S.ideas;
   }
-  $('m5cTfs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.tf = b.dataset.tf; localStorage.setItem('an.mt5.tf', S.tf); syncUI(); load(); });
+  const pop = $('m5cPop');
+  function closePop() { pop.hidden = true; pop.className = 'm5c-pop'; pop.innerHTML = ''; }
+  $('m5cSymBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    const x = e.target.closest('b') ? 'tf' : 'sym';
+    if (!pop.hidden && pop.dataset.kind === x) return closePop();
+    pop.dataset.kind = x; pop.hidden = false;
+    if (x === 'tf') {
+      pop.className = 'm5c-pop tf';
+      pop.innerHTML = TFS.map(t => `<button type="button" data-tf="${t[0]}" class="${t[0] === S.tf ? 'on' : ''}">${t[0]}</button>`).join('');
+    } else {
+      pop.className = 'm5c-pop';
+      pop.innerHTML = MARKETS.map(m => `<button type="button" data-sym="${m[0]}" class="${m[1] === S.deriv ? 'on' : ''}">${m[0]}</button>`).join('');
+    }
+  });
+  pop.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tf) { S.tf = b.dataset.tf; localStorage.setItem('an.mt5.tf', S.tf); syncUI(); closePop(); load(); }
+    if (b.dataset.sym) { setMarket(b.dataset.sym, true); closePop(); load(); }
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('#m5cPop,#m5cSymBtn')) closePop(); });
   $('m5cBulb').addEventListener('click', () => { S.ideas = !S.ideas; localStorage.setItem('an.mt5.ideas', S.ideas ? '1' : '0'); syncUI(); analyze(); draw(); });
 
   /* ---------- positions ---------- */
@@ -108,31 +172,30 @@ body.theme-dark .m5c-wrap{background:#0e1621}
     const g = gran(), back = S.c.length > 24 ? S.c[S.c.length - 19] : last;
     const ep = (back && back.epoch) || Math.floor(Date.now() / 1000) - 18 * g;
     const lots = 0.005, open = +(px - 80).toFixed(2), tp = +(open + 200).toFixed(2), sl = +(open - 600).toFixed(2), price = px;
-    const usdPer = lots;
-    const profit = r2((price - open) * usdPer);
+    const profit = r2((price - open) * lots);
     return {
       ok: true, mock: true,
-      symbol: { name: 'Volatility 25 (1s) Index', digits: 2, point: 0.01, contract_size: 1, bid: px, ask: px + 70, tick_value: 0.01, tick_size: 0.01, min_lot: 0.005, usd_per_1_0_move: 0.005 },
-      account: { balance: 9954.33, equity: r2(9954.33 + profit), currency: 'USD', demo: true, server: 'Deriv-Demo', floating: profit },
-      positions: [{ ticket: 0, type: 'buy', dir: 'up', symbol: 'Volatility 25 (1s) Index', open_time: ep, open, volume: lots, lots, sl, tp, price, profit, tp_usd: 1, sl_usd: 3, comment: 'ATS up 95%' }],
+      symbol: { name: S.mt5Name, digits: 2, point: 0.01 },
+      account: { balance: 9954.33, equity: r2(9954.33 + profit), currency: 'USD', demo: true, floating: profit },
+      positions: [{ ticket: 0, type: 'buy', dir: 'up', symbol: S.mt5Name, open_time: ep, open, volume: lots, lots, sl, tp, price, profit, tp_usd: 1, sl_usd: 3 }],
       deals: [], floating: profit
     };
   }
   const useMock = () => { try { return /(?:^|[?&])mt5mock=1(?:&|$)/.test(location.search) || localStorage.getItem('an.mt5.mock') === '1' || window.__mt5chartMock; } catch (e) { return !!window.__mt5chartMock; } };
-  async function pullPos() {
-    let d;
-    if (useMock()) d = mockPos();
-    else {
-      try { d = await api('GET', '/api/mt5/positions'); S.err = ''; }
-      catch (e) {
-        S.err = e.message || 'MT5 off';
-        // live GET /api/mt5 fallback if the slim route is not up yet
-        try {
-          const raw = await api('GET', '/api/mt5'); d = shape(raw); S.err = '';
-        } catch (e2) { d = null; }
-      }
-    }
-    if (!d) { paintStrip(); return; }
+  function shape(raw) {
+    const ea = (raw && raw.ea) || raw || {}, acc = ea.account || {}, sym = ea.symbol || {}, pos = ea.position;
+    const positions = [];
+    if (pos && (pos.ticket || pos.open)) positions.push({
+      ticket: pos.ticket, type: pos.dir === 'up' ? 'buy' : 'sell', dir: pos.dir, symbol: sym.name || '',
+      open_time: pos.opened, open: pos.open, volume: pos.lots, lots: pos.lots, sl: pos.sl || 0, tp: pos.tp || 0,
+      price: pos.price, profit: pos.profit, tp_usd: pos.tp_usd, sl_usd: pos.sl_usd
+    });
+    const deals = (ea.trades || []).slice(0, 20).map(x => ({ ticket: x.pos, type: x.dir === 'up' ? 'buy' : 'sell', dir: x.dir, lots: x.lots, open_t: x.open_t, close_t: x.close_t, open: x.open, close: x.close, profit: x.profit }));
+    const floating = positions.reduce((s, p) => s + (+p.profit || 0), 0);
+    return { ok: true, symbol: sym, account: { balance: acc.balance, equity: acc.equity, currency: acc.currency || 'USD', demo: acc.demo !== false && acc.demo !== 'false', floating }, positions, deals, floating };
+  }
+  function take(d) {
+    if (!d) return;
     const next = d.positions || [];
     const now = Date.now();
     const ids = new Set(next.map(p => String(p.ticket)));
@@ -145,48 +208,35 @@ body.theme-dark .m5c-wrap{background:#0e1621}
     S.exits = S.exits.filter(x => x.until > now);
     S.pos = next; S.deals = d.deals || []; S.acc = d.account || null; S.sym = d.symbol || S.sym;
     if (S.sym && +S.sym.digits) S.pip = +S.sym.digits;
-    paintStrip(); draw();
+    if (S.sym && S.sym.name && !S.pick) setMarket(S.sym.name, false);
+    draw();
   }
-  function shape(raw) {
-    const ea = (raw && raw.ea) || raw || {}, acc = ea.account || {}, sym = ea.symbol || {}, pos = ea.position;
-    const positions = [];
-    if (pos && (pos.ticket || pos.open)) positions.push({
-      ticket: pos.ticket, type: pos.dir === 'up' ? 'buy' : 'sell', dir: pos.dir, symbol: sym.name || '',
-      open_time: pos.opened, open: pos.open, volume: pos.lots, lots: pos.lots, sl: pos.sl || 0, tp: pos.tp || 0,
-      price: pos.price, profit: pos.profit, tp_usd: pos.tp_usd, sl_usd: pos.sl_usd, comment: pos.comment || ''
-    });
-    const deals = (ea.trades || []).slice(0, 20).map(x => ({ ticket: x.pos, type: x.dir === 'up' ? 'buy' : 'sell', dir: x.dir, lots: x.lots, open_t: x.open_t, close_t: x.close_t, open: x.open, close: x.close, profit: x.profit, comment: x.comment || '' }));
-    const floating = positions.reduce((s, p) => s + (+p.profit || 0), 0);
-    return { ok: true, symbol: sym, account: { balance: acc.balance, equity: acc.equity, currency: acc.currency || 'USD', demo: acc.demo !== false && acc.demo !== 'false', server: acc.server, floating }, positions, deals, floating };
-  }
-  function paintStrip() {
-    const a = S.acc, pl = a && a.floating != null ? +a.floating : (S.pos[0] ? +S.pos[0].profit : null);
-    $('m5cBal').textContent = a && a.balance != null ? money(a.balance) : '—';
-    $('m5cEq').textContent = a && a.equity != null ? money(a.equity) : '—';
-    const plEl = $('m5cPl'); plEl.textContent = pl == null ? '—' : money(pl, true);
-    plEl.className = pl > 0 ? 'up' : pl < 0 ? 'dn' : '';
-    const b = $('m5cBadge');
-    if (S.err && !a) { b.textContent = 'OFF'; b.className = 'm5c-badge off'; }
-    else if (a && a.demo === false) { b.textContent = 'REAL'; b.className = 'm5c-badge real'; }
-    else { b.textContent = 'DEMO'; b.className = 'm5c-badge'; }
-    if (S.sym && S.sym.name) $('m5cSym').textContent = /25 \(1s\)/i.test(S.sym.name) ? SYM_NAME : S.sym.name;
+  async function pullPos() {
+    if (useMock()) { take(mockPos()); return; }
+    const live = window.ATSMT5 && window.ATSMT5.data && window.ATSMT5.data();
+    if (live && (live.ea || live.ok)) { take(shape(live)); return; }
+    try {
+      const R = window.ATSRemote;
+      const d = R && R.api ? await R.api('GET', '/api/mt5/positions') : null;
+      if (d) take(d);
+    } catch (e) { S.err = e.message || ''; }
   }
   let pollT = 0;
   function poll(now) {
     clearTimeout(pollT);
     if (!S.visible) return;
-    const go = async () => { if (!S.visible || document.hidden) { pollT = setTimeout(() => poll(true), 2000); return; } await pullPos(); pollT = setTimeout(() => poll(true), S.pos.length ? 1500 : 2000); };
+    const go = async () => { if (!S.visible || document.hidden) { pollT = setTimeout(() => poll(true), 2000); return; } followConfig(); await pullPos(); pollT = setTimeout(() => poll(true), S.pos.length ? 1500 : 2000); };
     if (now) go(); else pollT = setTimeout(go, 200);
   }
 
-  /* ---------- data: candles + live ticks ---------- */
+  /* ---------- data ---------- */
   let ws = null, gen = 0;
-  const gran = () => TFS.find(t => t[0] === S.tf)[1];
+  const gran = () => (TFS.find(t => t[0] === S.tf) || TFS[1])[1];
   function load() {
     if (!S.visible) return; const my = ++gen; S.off = null; S.offR = 0; S.more = false; S.noMore = false; S.c = []; S.idea = null; draw();
     if (ws) try { ws.onclose = null; ws.close(); } catch (e) { }
     const w = ws = new WebSocket(WS);
-    w.onopen = () => { w.send(JSON.stringify({ ticks_history: SYM, style: 'candles', granularity: gran(), count: 150, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: SYM, subscribe: 1, req_id: 2 })); w.send(JSON.stringify({ time: 1, req_id: 3 })); };
+    w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.deriv, style: 'candles', granularity: gran(), count: 200, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.deriv, subscribe: 1, req_id: 2 })); w.send(JSON.stringify({ time: 1, req_id: 3 })); };
     w.onmessage = e => { if (my !== gen) return; let m; try { m = JSON.parse(e.data); } catch (_) { return; }
       if (m.msg_type === 'time' && +m.time > 0) { const o = +m.time - Date.now() / 1000; if (S.off == null || o > S.off) S.off = o; }
       if (m.candles && m.req_id === 4) { prepend(m.candles); }
@@ -198,7 +248,7 @@ body.theme-dark .m5c-wrap{background:#0e1621}
     const add = cs.map(c => ({ epoch: +c.epoch, open: +c.open, high: +c.high, low: +c.low, close: +c.close })).filter(c => c.epoch < first);
     if (!add.length) { S.noMore = true; return; } S.c = add.concat(S.c); analyze(); draw(); }
   function loadMore() { if (S.more || S.noMore || !ws || ws.readyState !== 1 || !S.c.length) return; S.more = true;
-    ws.send(JSON.stringify({ ticks_history: SYM, style: 'candles', granularity: gran(), count: 300, end: S.c[0].epoch - 1, req_id: 4 })); setTimeout(() => { S.more = false; }, 8000); }
+    ws.send(JSON.stringify({ ticks_history: S.deriv, style: 'candles', granularity: gran(), count: 300, end: S.c[0].epoch - 1, req_id: 4 })); setTimeout(() => { S.more = false; }, 8000); }
   function pipOf(cs) { let d = 2; for (const c of cs.slice(-20)) { const s = String(c.close); const i = s.indexOf('.'); if (i >= 0) d = Math.max(d, s.length - i - 1); } return Math.min(d, 5); }
   let lastAn = 0;
   function onTick(ep, q, pip) {
@@ -248,16 +298,19 @@ body.theme-dark .m5c-wrap{background:#0e1621}
       ${lb ? `<div class="r"><span>Break &amp; retest</span><b class="${lb.dir === 'up' ? 's' : 'x'}">${lb.dir === 'up' ? '▲' : '▼'} ${fx(lb.price)}</b></div>` : ''}`;
   }
 
-  /* ---------- bar-close countdown (Deriv server time) ---------- */
+  /* ---------- countdown (Deriv server time) ---------- */
   const srvNow = () => Date.now() / 1000 + (S.off || 0) + 0.3;
   function left() { const g = gran(); return g - (Math.floor(srvNow()) % g); }
-  function fmtLeft(t) { const g = gran(), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sc = t % 60, p = n => String(n).padStart(2, '0');
-    return g > 3600 ? h + ':' + p(m) + ':' + p(sc) : (g === 3600 && t === 3600 ? '60' : Math.floor(t / 60)) + ':' + p(sc); }
+  function fmtLeft(t) {
+    const g = gran(), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sc = t % 60, p = n => String(n).padStart(2, '0');
+    return g > 3600 ? h + ':' + p(m) + ':' + p(sc) : p(g === 3600 && t === 3600 ? 60 : Math.floor(t / 60)) + ':' + p(sc);
+  }
   function fmtTime(ep) {
-    const d = new Date((+ep + 3 * 3600) * 1000); // Bahrain clock, no zone label
+    const d = new Date((+ep + 3 * 3600) * 1000);
     const p = n => String(n).padStart(2, '0');
-    if (gran() >= 86400) return d.getUTCDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()];
-    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+    const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()];
+    if (gran() >= 86400) return d.getUTCDate() + ' ' + mon;
+    return d.getUTCDate() + ' ' + mon + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
   }
   setInterval(() => { if (!S.visible || document.hidden || S.off == null) return;
     const g = gran(), now = Math.floor(srvNow()), open = Math.floor(now / g) * g, last = S.c[S.c.length - 1];
@@ -269,14 +322,20 @@ body.theme-dark .m5c-wrap{background:#0e1621}
   const cv = $('m5cCanvas'), wrap = $('m5cWrap');
   let raf = 0; function draw() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; paint(); }); }
   function rr(x, X, Y, W, H, r) { if (x.roundRect) x.roundRect(X, Y, W, H, r); else x.rect(X, Y, W, H); }
+  function niceTicks(lo, hi, n) {
+    const sp = hi - lo || 1, raw = sp / n, pow = Math.pow(10, Math.floor(Math.log10(raw))), err = raw / pow;
+    const step = (err >= 7.5 ? 10 : err >= 3 ? 5 : err >= 1.5 ? 2 : 1) * pow;
+    const a = Math.ceil(lo / step) * step, out = [];
+    for (let v = a; v <= hi + step * 0.01; v = +(v + step).toFixed(10)) out.push(v);
+    return out;
+  }
   function paint() {
     if (!S.visible) return; const dpr = window.devicePixelRatio || 1, w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
     cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
     const P = pal(); x.fillStyle = P.bg; x.fillRect(0, 0, w, h);
-    const pad = { l: 8, r: 72, t: 12, b: 22 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
-    x.font = '600 10.5px system-ui, sans-serif';
-    if (S.c.length < 2) { x.fillStyle = P.axis; x.fillText('Loading…', pad.l + 6, pad.t + 18); return; }
-    const cw = S.bw, cnt = Math.max(8, Math.floor(pw / cw)), maxR = Math.max(0, S.c.length - 8); S.offR = Math.max(0, Math.min(maxR, S.offR || 0)); S.cnt = cnt;
+    const pad = { l: 4, r: 68, t: 38, b: 22 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+    if (S.c.length < 2) { x.fillStyle = P.axis; x.font = '400 11px system-ui, sans-serif'; x.fillText('Loading…', pad.l + 8, pad.t + 20); return; }
+    const cw = S.bw, cnt = Math.max(12, Math.floor(pw / cw)), maxR = Math.max(0, S.c.length - 8); S.offR = Math.max(0, Math.min(maxR, S.offR || 0));
     const end = S.c.length - Math.round(S.offR), cs = S.c.slice(Math.max(0, end - cnt), end), off = Math.max(0, end - cnt), step = cw;
     if (off < 20) loadMore(); $('m5cLive').hidden = S.offR < 1;
     let lo = Infinity, hi = -Infinity; for (const c of cs) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
@@ -287,7 +346,7 @@ body.theme-dark .m5c-wrap{background:#0e1621}
       lo = Math.max(Math.min(lo, tLo), tLo - tSp * 0.7);
       hi = Math.min(Math.max(hi, tHi), tHi + tSp * 0.7);
     }
-    const sp = (hi - lo) || 1; lo -= sp * 0.10; hi += sp * 0.10;
+    const sp = (hi - lo) || 1; lo -= sp * 0.06; hi += sp * 0.06;
     if (S.ys && S.ys !== 1) { const mid = (lo + hi) / 2, half = (hi - lo) / 2 * S.ys; lo = mid - half; hi = mid + half; }
     const Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + (i + 0.5) * step;
     function Xep(ep) {
@@ -296,139 +355,150 @@ body.theme-dark .m5c-wrap{background:#0e1621}
       const g = gran(), frac = g ? Math.max(0, Math.min(1.2, (ep - S.c[i].epoch) / g)) : 0;
       return X((i + frac) - off);
     }
-    const nowX = Xep(S.c[S.c.length - 1].epoch + gran() * 0.2) + 18;
-    // dotted grid + price + time axis
-    x.strokeStyle = P.grid; x.lineWidth = 1; x.setLineDash([2, 4]); x.fillStyle = P.axis; x.textAlign = 'left';
-    for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.setLineDash([]); x.fillText(fx(v), w - pad.r + 6, y + 3.5); x.setLineDash([2, 4]); }
-    const tStep = Math.max(1, Math.round(cs.length / 5));
-    x.textAlign = 'center'; x.font = '600 9.5px system-ui, sans-serif';
-    for (let i = 0; i < cs.length; i += tStep) { const cx = X(i), y = h - 6; x.beginPath(); x.moveTo(Math.round(cx) + 0.5, pad.t); x.lineTo(Math.round(cx) + 0.5, pad.t + ph); x.stroke(); x.setLineDash([]); x.fillStyle = P.axis; x.fillText(fmtTime(cs[i].epoch), cx, y); x.setLineDash([2, 4]); x.fillStyle = P.axis; }
-    x.setLineDash([]); x.textAlign = 'left'; x.font = '600 10.5px system-ui, sans-serif';
+    const nowX = Xep(S.c[S.c.length - 1].epoch + gran() * 0.15) + 10;
+    // fine dotted grid + plain price scale
+    x.strokeStyle = P.grid; x.lineWidth = 1; x.setLineDash([1, 3]); x.fillStyle = P.axis; x.font = '400 10px system-ui, sans-serif'; x.textAlign = 'left';
+    const ticks = niceTicks(lo, hi, 10);
+    let lastLy = -99; const seen = new Set();
+    for (const v of ticks) {
+      const y = Math.round(Y(v)) + 0.5, lab = fx(v);
+      if (y < pad.t + 6 || y > pad.t + ph - 2 || seen.has(lab) || Math.abs(y - lastLy) < 12) continue;
+      seen.add(lab); lastLy = y;
+      x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke();
+      x.setLineDash([]); x.fillStyle = P.axis; x.fillText(lab, w - pad.r + 6, y + 3); x.setLineDash([1, 3]);
+    }
+    const tStep = Math.max(1, Math.round(cs.length / 4));
+    x.font = '400 9.5px system-ui, sans-serif';
+    for (let i = 0; i < cs.length; i += tStep) {
+      const cx = Math.round(X(i)) + 0.5, tx = X(i);
+      if (tx < 36 || tx > w - pad.r - 8) continue;
+      x.beginPath(); x.moveTo(cx, pad.t); x.lineTo(cx, pad.t + ph); x.stroke();
+      x.setLineDash([]); x.fillStyle = P.axis; x.textAlign = 'center'; x.fillText(fmtTime(cs[i].epoch), tx, h - 6); x.setLineDash([1, 3]);
+    }
+    x.setLineDash([]);
+    // latest-bar triangle
+    const lx = X(cs.length - 1);
+    x.fillStyle = P.axis; x.beginPath(); x.moveTo(lx, h - 18); x.lineTo(lx - 4, h - 12); x.lineTo(lx + 4, h - 12); x.fill();
+
     x.save(); x.beginPath(); x.rect(0, pad.t - 2, w - pad.r, ph + 4); x.clip();
     if (I) {
       const band = Math.max(I.A * 0.15, (hi - lo) * 0.004);
-      for (const L of I.lv) { if (L.price < lo || L.price > hi) continue; const rgb = L.price <= cs[cs.length - 1].close ? P.sup : P.res, a = L.strength === 'strong' ? 0.22 : L.strength === 'medium' ? 0.15 : 0.09;
+      for (const L of I.lv) { if (L.price < lo || L.price > hi) continue; const rgb = L.price <= cs[cs.length - 1].close ? P.sup : P.res, a = L.strength === 'strong' ? 0.18 : L.strength === 'medium' ? 0.12 : 0.07;
         const y1 = Y(L.price + band), y2 = Y(L.price - band); x.fillStyle = `rgba(${rgb},${a})`; x.fillRect(pad.l, y1, pw, Math.max(2, y2 - y1));
-        x.strokeStyle = `rgba(${rgb},.7)`; x.beginPath(); x.moveTo(pad.l, Y(L.price)); x.lineTo(w - pad.r, Y(L.price)); x.stroke(); }
-      if (I.fib) { x.strokeStyle = P.fib; x.setLineDash([4, 4]); x.fillStyle = P.fib;
-        [['61.8', I.fib.r618], ['78.6', I.fib.r786]].forEach(([t, v]) => { if (v < lo || v > hi) return; const y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.fillText(t, pad.l + 4, y - 4); });
+        x.strokeStyle = `rgba(${rgb},.65)`; x.beginPath(); x.moveTo(pad.l, Y(L.price)); x.lineTo(w - pad.r, Y(L.price)); x.stroke(); }
+      if (I.fib) { x.strokeStyle = P.fib; x.setLineDash([4, 4]); x.fillStyle = P.fib; x.font = '400 9px system-ui, sans-serif'; x.textAlign = 'left';
+        [['61.8', I.fib.r618], ['78.6', I.fib.r786]].forEach(([t, v]) => { if (v < lo || v > hi) return; const y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.fillText(t, pad.l + 4, y - 3); });
         x.setLineDash([]); }
     }
-    // candles — MT5 style (green/red body, thin wick)
-    const bw = Math.max(1, Math.min(18, step * 0.72));
-    cs.forEach((c, i) => { const up = c.close >= c.open, cx = Math.round(X(i)) + 0.5;
-      x.strokeStyle = P.wick; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, Y(c.high)); x.lineTo(cx, Y(c.low)); x.stroke();
-      x.fillStyle = x.strokeStyle = up ? P.up : P.dn; x.lineWidth = 1;
+    // thin teal / salmon candles
+    const bw = Math.max(0.8, Math.min(10, step * 0.55));
+    cs.forEach((c, i) => {
+      const up = c.close >= c.open, cx = Math.round(X(i)) + 0.5, col = up ? P.up : P.dn;
+      x.strokeStyle = col; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, Y(c.high)); x.lineTo(cx, Y(c.low)); x.stroke();
+      x.fillStyle = col;
       const y1 = Y(Math.max(c.open, c.close)), y2 = Y(Math.min(c.open, c.close)), bh = Math.max(1, y2 - y1);
       x.fillRect(cx - bw / 2, y1, bw, bh);
     });
     if (I) for (const m of I.br) { const i = m.i - off; if (i < 0 || i >= cs.length) continue; const c = cs[i], cx = X(i), upm = m.dir === 'up';
-      const y = upm ? Y(c.low) + 12 : Y(c.high) - 12; x.fillStyle = upm ? P.up : P.dn; x.beginPath();
-      if (upm) { x.moveTo(cx, y - 6); x.lineTo(cx - 5, y + 3); x.lineTo(cx + 5, y + 3); } else { x.moveTo(cx, y + 6); x.lineTo(cx - 5, y - 3); x.lineTo(cx + 5, y - 3); }
-      x.fill(); x.font = '700 9px system-ui, sans-serif'; x.textAlign = 'center'; if (m === I.br[I.br.length - 1]) x.fillText('B&R', Math.min(cx, w - pad.r - 12), upm ? y + 13 : y - 7); x.font = '600 10.5px system-ui, sans-serif'; x.textAlign = 'left'; }
+      const y = upm ? Y(c.low) + 10 : Y(c.high) - 10; x.fillStyle = upm ? P.up : P.dn; x.beginPath();
+      if (upm) { x.moveTo(cx, y - 5); x.lineTo(cx - 4, y + 2); x.lineTo(cx + 4, y + 2); } else { x.moveTo(cx, y + 5); x.lineTo(cx - 4, y - 2); x.lineTo(cx + 4, y - 2); }
+      x.fill(); }
 
-    // open trades (boxes + arrows inside the plot clip)
     const tradeLabels = [];
-    for (const p of S.pos) drawTrade(x, p, { Xep, Y, w, h, pad, P, nowX, lo, hi }, tradeLabels);
+    for (const p of S.pos) drawTrade(x, p, { Xep, Y, w, pad, P, nowX }, tradeLabels);
     const now = Date.now();
     for (const ex of S.exits) {
       const a = Math.max(0, (ex.until - now) / 2200), cx = Xep(ex.t), cy = Y(ex.close);
-      x.globalAlpha = a; x.fillStyle = ex.dir === 'up' ? P.up : P.dn; x.beginPath(); x.arc(cx, cy, 4, 0, Math.PI * 2); x.fill();
-      x.font = '700 9px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('x', cx, cy - 7); x.globalAlpha = 1; x.textAlign = 'left';
+      x.globalAlpha = a; x.fillStyle = ex.dir === 'up' ? P.up : P.dn; x.beginPath(); x.arc(cx, cy, 3, 0, Math.PI * 2); x.fill(); x.globalAlpha = 1;
     }
     x.restore();
     placeLabels(x, tradeLabels, pad, h);
 
-    const lc = S.c[S.c.length - 1].close, ly = Math.max(pad.t + 9, Math.min(pad.t + ph - 9, Y(lc)));
-    x.strokeStyle = P.axis; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(pad.l, ly); x.lineTo(w - pad.r, ly); x.stroke(); x.setLineDash([]);
-    x.fillStyle = P.tagBg; const tw = pad.r - 4; x.beginPath(); rr(x, w - pad.r + 2, ly - 9, tw, 18, 5); x.fill();
-    x.fillStyle = P.tagTx; x.font = '700 10.5px system-ui, sans-serif'; x.fillText(fx(lc), w - pad.r + 6, ly + 4);
-    if (S.off != null) { const t = left(), hot = t <= 10, cy = Math.min(h - pad.b - 8, ly + 10);
-      x.fillStyle = hot ? P.fib : P.cdBg; x.beginPath(); rr(x, w - pad.r + 2, cy, tw, 16, 5); x.fill();
-      x.fillStyle = hot ? P.cdHot : P.cdTx; x.font = '600 10px system-ui, sans-serif'; x.fillText(fmtLeft(t), w - pad.r + 6, cy + 11.5); }
-    $('m5cPx').textContent = fx(lc);
+    // dashed teal current-price line + tag with countdown underneath
+    const lc = S.c[S.c.length - 1].close, ly = Math.max(pad.t + 16, Math.min(pad.t + ph - 16, Y(lc)));
+    x.strokeStyle = P.tag; x.setLineDash([4, 3]); x.lineWidth = 1; x.beginPath(); x.moveTo(pad.l, ly); x.lineTo(w - pad.r, ly); x.stroke(); x.setLineDash([]); x.lineWidth = 1;
+    const tw = pad.r, hasCd = S.off != null, th = hasCd ? 30 : 16;
+    let ty = ly - (hasCd ? 10 : 8); ty = Math.max(pad.t - 2, Math.min(h - pad.b - th - 2, ty));
+    x.fillStyle = P.tag; x.beginPath(); rr(x, w - pad.r, ty, tw, th, 0); x.fill();
+    x.fillStyle = P.tagTx; x.font = '600 10.5px system-ui, sans-serif'; x.textAlign = 'left'; x.fillText(fx(lc), w - pad.r + 5, ty + 12);
+    if (hasCd) { x.font = '500 9.5px system-ui, sans-serif'; x.fillText(fmtLeft(left()), w - pad.r + 5, ty + 24); }
   }
 
   function placeLabels(x, labels, pad, H) {
     if (!labels.length) return;
-    x.font = '700 9.5px system-ui, sans-serif';
-    labels.forEach(L => { L.w = Math.ceil(x.measureText(L.text).width) + 12; L.h = 16; });
-    const minY = pad.t + 2, maxY = H - pad.b - 18;
-    labels.sort((a, b) => a.y - b.y);
-    for (let i = 0; i < labels.length; i++) {
-      if (i) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 17);
-      labels[i].y = Math.min(maxY, Math.max(minY, labels[i].y));
-    }
-    for (let i = labels.length - 2; i >= 0; i--) {
-      if (labels[i].y > labels[i + 1].y - 17) labels[i].y = labels[i + 1].y - 17;
-      labels[i].y = Math.max(minY, labels[i].y);
-    }
+    x.font = '600 9.5px system-ui, sans-serif';
+    labels.forEach(L => { L.w = Math.ceil(x.measureText(L.text).width) + 10; L.h = 15; });
+    const minY = pad.t + 2, maxY = H - pad.b - 17;
+    labels.sort((a, b) => (a.pri || 0) - (b.pri || 0) || a.y - b.y);
+    // hide the lowest-priority label if it would sit on another
+    const kept = [];
     for (const L of labels) {
-      const xx = Math.max(pad.l + 4, L.x - L.w);
+      L.y = Math.min(maxY, Math.max(minY, L.y));
+      const hit = kept.some(k => Math.abs(k.y - L.y) < 15);
+      if (hit && (L.pri || 0) >= 2) continue; // hide live/lot if tight
+      if (hit) L.y = (kept[kept.length - 1].y + 16);
+      if (L.y > maxY) continue;
+      kept.push(L);
+    }
+    kept.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < kept.length; i++) if (kept[i].y < kept[i - 1].y + 16) kept[i].y = kept[i - 1].y + 16;
+    for (const L of kept) {
+      if (L.y > maxY) continue;
+      const xx = Math.max(pad.l + 4, Math.min(L.x, (wrap.clientWidth - pad.r - 4)) - L.w);
       x.fillStyle = L.bg; x.beginPath(); rr(x, xx, L.y, L.w, L.h, 3); x.fill();
-      x.fillStyle = L.fg; x.textAlign = 'left'; x.fillText(L.text, xx + 6, L.y + 11.5);
+      x.fillStyle = L.fg; x.textAlign = 'left'; x.fillText(L.text, xx + 5, L.y + 11);
     }
   }
   function drawTrade(x, p, G, labels) {
     const { Xep, Y, w, pad, P, nowX } = G;
     const buy = p.dir === 'up' || p.type === 'buy';
     const entry = +p.open, cur = +(p.price != null ? p.price : (S.c.at(-1) || {}).close), tp = +p.tp || 0, sl = +p.sl || 0;
-    const x0 = Xep(+p.open_time || S.c[0].epoch), x1 = Math.max(x0 + 36, Math.min(w - pad.r - 6, nowX));
-    const bw = Math.max(20, x1 - x0);
-    const ye = Y(entry);
-    const hasTp = tp > 0, hasSl = sl > 0;
+    const x0 = Xep(+p.open_time || S.c[0].epoch), x1 = Math.max(x0 + 28, Math.min(w - pad.r - 4, nowX));
+    const bw = Math.max(16, x1 - x0), ye = Y(entry), hasTp = tp > 0, hasSl = sl > 0;
     if (hasTp) {
-      const y1 = ye, y2 = Y(tp), top = Math.min(y1, y2), h = Math.max(2, Math.abs(y2 - y1));
-      x.fillStyle = `rgba(${P.tpBg},.16)`; x.fillRect(x0, top, bw, h);
-      x.strokeStyle = `rgba(${P.tpBg},.55)`; x.strokeRect(x0 + 0.5, top + 0.5, bw - 1, h - 1);
+      const top = Math.min(ye, Y(tp)), h = Math.max(2, Math.abs(Y(tp) - ye));
+      x.fillStyle = `rgba(${P.tp},.13)`; x.fillRect(x0, top, bw, h);
+      x.strokeStyle = `rgba(${P.tp},.85)`; x.lineWidth = 1; x.strokeRect(x0 + 0.5, top + 0.5, bw - 1, h - 1);
     }
     if (hasSl) {
-      const y1 = ye, y2 = Y(sl), top = Math.min(y1, y2), h = Math.max(2, Math.abs(y2 - y1));
-      x.fillStyle = `rgba(${P.slBg},.16)`; x.fillRect(x0, top, bw, h);
-      x.strokeStyle = `rgba(${P.slBg},.5)`; x.strokeRect(x0 + 0.5, top + 0.5, bw - 1, h - 1);
+      const top = Math.min(ye, Y(sl)), h = Math.max(2, Math.abs(Y(sl) - ye));
+      x.fillStyle = `rgba(${P.sl},.13)`; x.fillRect(x0, top, bw, h);
+      x.strokeStyle = `rgba(${P.sl},.85)`; x.lineWidth = 1; x.strokeRect(x0 + 0.5, top + 0.5, bw - 1, h - 1);
     }
     if (cur && cur !== entry) {
-      const y1 = ye, y2 = Y(cur), top = Math.min(y1, y2), h = Math.max(2, Math.abs(y2 - y1));
+      const top = Math.min(ye, Y(cur)), h = Math.max(1, Math.abs(Y(cur) - ye));
       const win = buy ? cur >= entry : cur <= entry;
-      x.fillStyle = win ? `rgba(${P.liveUp},.38)` : `rgba(${P.liveDn},.38)`;
+      x.fillStyle = win ? `rgba(${P.tp},.16)` : `rgba(${P.sl},.16)`;
       x.fillRect(x0, top, bw, h);
     }
-    x.strokeStyle = P.entry; x.setLineDash([]); x.lineWidth = 1.2; x.beginPath(); x.moveTo(x0, ye); x.lineTo(x0 + bw, ye); x.stroke(); x.lineWidth = 1;
-    x.fillStyle = buy ? P.up : P.dn; x.strokeStyle = P.bg; x.lineWidth = 1.5; x.beginPath();
-    if (buy) { x.moveTo(x0, ye - 13); x.lineTo(x0 - 8, ye + 3); x.lineTo(x0 + 8, ye + 3); }
-    else { x.moveTo(x0, ye + 13); x.lineTo(x0 - 8, ye - 3); x.lineTo(x0 + 8, ye - 3); }
-    x.closePath(); x.fill(); x.stroke(); x.lineWidth = 1;
+    x.strokeStyle = P.entry; x.lineWidth = 1; x.beginPath(); x.moveTo(x0, ye); x.lineTo(x0 + bw, ye); x.stroke();
+    x.fillStyle = buy ? P.up : P.dn; x.beginPath();
+    if (buy) { x.moveTo(x0, ye - 7); x.lineTo(x0 - 5, ye + 2); x.lineTo(x0 + 5, ye + 2); }
+    else { x.moveTo(x0, ye + 7); x.lineTo(x0 - 5, ye - 2); x.lineTo(x0 + 5, ye - 2); }
+    x.closePath(); x.fill();
     const lots = p.lots != null ? p.lots : p.volume;
-    const rrV = (p.tp_usd > 0 && p.sl_usd > 0) ? (p.tp_usd / p.sl_usd) : (hasTp && hasSl ? Math.abs(tp - entry) / Math.abs(entry - sl) : null);
-    const rrTxt = rrV != null && isFinite(rrV) ? ' · RR ' + rrV.toFixed(2) : '';
     const right = x0 + bw - 2;
-    const add = (text, y, bg, fg) => labels.push({ text, x: right, y: y - 8, bg, fg });
-    add('Price ' + fx(entry) + ' · Lot ' + lots + rrTxt, ye - (buy ? 12 : -12), P.entry, P.entryTx);
-    if (hasTp) {
-      const tpUsd = p.tp_usd != null ? +p.tp_usd : null;
-      add('TP ' + fx(tp) + ' · ' + fmtPts(ptsOf(tp, entry)) + ' pts · ' + money(tpUsd != null ? tpUsd : 0, true), Y(tp), `rgb(${P.tpBg})`, '#fff');
-    }
-    if (hasSl) {
-      const slUsd = p.sl_usd != null ? +p.sl_usd : null;
-      add('SL ' + fx(sl) + ' · ' + fmtPts(-ptsOf(sl, entry)) + ' pts · ' + money(slUsd != null ? -Math.abs(slUsd) : 0, true), Y(sl), `rgb(${P.slBg})`, '#fff');
-    }
+    const add = (text, y, bg, fg, pri) => labels.push({ text, x: right, y: y - 7, bg, fg, pri: pri || 0 });
+    add('Lot ' + lots, ye - (buy ? 10 : -10), P.entry, '#fff', 1);
+    if (hasTp) add('TP ' + fx(tp) + ' · ' + money(p.tp_usd != null ? p.tp_usd : 0, true), Y(tp), `rgb(${P.tp})`, '#fff', 0);
+    if (hasSl) add('SL ' + fx(sl) + ' · ' + money(p.sl_usd != null ? -Math.abs(p.sl_usd) : 0, true), Y(sl), `rgb(${P.sl})`, '#fff', 0);
     if (p.profit != null && isFinite(+p.profit)) {
       const win = +p.profit >= 0;
-      add(money(p.profit, true), Y(cur || entry) + (win === buy ? -14 : 14), win ? `rgb(${P.liveUp})` : `rgb(${P.liveDn})`, '#fff');
+      add(money(p.profit, true), Y(cur || entry), win ? `rgb(${P.tp})` : `rgb(${P.sl})`, '#fff', 2);
     }
   }
 
-  /* ---------- touch: pinch zoom, drag to pan, double-tap = back to live ---------- */
-  S.bw = +localStorage.getItem('an.mt5.bw') || 8;
-  const clampBw = v => Math.max(3, Math.min(28, v));
+  /* ---------- gestures ---------- */
+  S.bw = +localStorage.getItem('an.mt5.bw') || 5;
+  const clampBw = v => Math.max(2, Math.min(22, v));
   const G = { p: null };
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   function zoomAt(nbw, cx) {
-    const r = cv.getBoundingClientRect(), pw = r.width - 80, fromR = Math.max(0, (pw - (cx - r.left - 8)) / S.bw);
+    const r = cv.getBoundingClientRect(), pw = r.width - 76, fromR = Math.max(0, (pw - (cx - r.left - 4)) / S.bw);
     const nb = clampBw(nbw); S.offR = Math.max(0, (S.offR || 0) + fromR - fromR * S.bw / nb); if ((S.offR || 0) < 0.5) S.offR = 0; S.bw = nb; draw();
   }
   S.ys = 1;
-  const onAxis = X => { const r = cv.getBoundingClientRect(); return X - r.left > r.width - 72; };
+  const onAxis = X => { const r = cv.getBoundingClientRect(); return X - r.left > r.width - 68; };
   cv.addEventListener('touchstart', e => {
     const t = e.touches;
     if (t.length === 2) G.p = { mode: 'pinch', d: dist(t), bw: S.bw, cx: (t[0].clientX + t[1].clientX) / 2, offR: S.offR || 0 };
@@ -455,13 +525,24 @@ body.theme-dark .m5c-wrap{background:#0e1621}
   function toLive() { S.offR = 0; S.ys = 1; draw(); }
   $('m5cLive').addEventListener('click', toLive);
   window.addEventListener('resize', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  function start() { if (S.visible) { draw(); return; } S.visible = true; host.hidden = false; syncUI(); followConfig(); load(); poll(true); }
+  function stop() { S.visible = false; /* keep host in the page but idle */ if (ws) try { ws.close(); } catch (e) { } clearTimeout(pollT); }
+  function hookShow() {
+    const M = window.ATSMT5; if (!M || M.__chartHook) return;
+    const prev = M.show; M.show = function (tab, home) { const out = prev.apply(this, arguments); tab ? start() : stop(); return out; }; M.__chartHook = 1;
+    if (page && !page.hidden) start();
+  }
+  hookShow();
+  const hookT = setInterval(() => { hookShow(); if (window.ATSMT5 && window.ATSMT5.__chartHook) clearInterval(hookT); }, 50);
+  setTimeout(() => clearInterval(hookT), 8000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { if (!ws || ws.readyState > 1) load(); poll(true); } });
   syncUI();
 
-  const VER = '5.12.4', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.5', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
-  setV(); [1500, 5000, 10000, 15000].forEach(t => setTimeout(setV, t));
-  try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }
-  window.AnalyzerMt5Chart = { show: showMt5, state: S };
+  setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
+  window.AnalyzerMt5Chart = { show: start, hide: stop, state: S, setMarket };
 })();

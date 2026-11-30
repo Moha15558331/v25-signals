@@ -3,6 +3,7 @@
   'use strict';
   if (window.__anMt5Chart) return; window.__anMt5Chart = 1;
   const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // Moved out of the Analyzer: drop the leftover menu item if an older shell painted it.
   try { const m = $('menuMt5Chart'); if (m) m.remove(); const v0 = $('viewMt5Chart'); if (v0) v0.remove(); } catch (e) { }
   const atsView = $('v-mt5') || $('mt5Body');
@@ -90,6 +91,7 @@
       <button type="button" class="m5c-bulb" id="m5cBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
       <button type="button" class="m5c-live" id="m5cLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       <div class="m5c-pop" id="m5cPop" hidden></div>
+      <div class="m5c-ask" id="m5cAsk" hidden></div>
     </div>
     <div class="m5c-idea" id="m5cIdea" hidden></div>`;
   const st = document.createElement('style');
@@ -108,11 +110,23 @@ html[data-theme=dark] .m5c-sym,body.theme-dark .m5c-sym{color:#9e9e9e}
 .m5c-live{position:absolute;right:78px;bottom:26px;z-index:3;width:26px;height:26px;border-radius:50%;border:1px solid var(--line,rgba(0,0,0,.12));background:rgba(255,255,255,.9);color:#333;display:grid;place-items:center;cursor:pointer}
 html[data-theme=dark] .m5c-live,body.theme-dark .m5c-live{background:rgba(20,20,20,.9);color:#eee;border-color:#333}
 .m5c-live[hidden],.m5c-pop[hidden]{display:none}
-.m5c-pop{position:absolute;left:8px;top:36px;z-index:5;max-height:260px;overflow:auto;min-width:220px;background:var(--s1,#fff);border:1px solid var(--line,rgba(0,0,0,.12));border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px}
-html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;border-color:#333}
-.m5c-pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px;font:600 12px system-ui;color:inherit;cursor:pointer}
-.m5c-pop button.on{background:rgba(38,166,154,.14);color:#26a69a}
-.m5c-pop.tf{min-width:72px;display:flex;flex-direction:column}
+.m5c-pop{position:absolute;left:0;top:34px;z-index:5;max-height:min(62vh,420px);overflow:auto;min-width:248px;background:#fff;border:1px solid #e0e0e0;border-radius:2px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:8px 0}
+html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#000;border-color:#222;box-shadow:0 8px 28px rgba(0,0,0,.55)}
+.m5c-pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 16px;border-radius:0;font:400 15px/1.3 system-ui,-apple-system,sans-serif;color:#1a5cd6;cursor:pointer}
+html[data-theme=dark] .m5c-pop button,body.theme-dark .m5c-pop button{color:#2b6bff}
+.m5c-pop button.on{background:transparent;color:#1a5cd6;font-weight:600}
+html[data-theme=dark] .m5c-pop button.on,body.theme-dark .m5c-pop button.on{color:#4d86ff}
+.m5c-pop.tf{min-width:72px;padding:4px}
+.m5c-pop.tf button{color:var(--tx,#333);font:600 13px system-ui;padding:8px 12px}
+html[data-theme=dark] .m5c-pop.tf button,body.theme-dark .m5c-pop.tf button{color:#eee}
+.m5c-pop.tf button.on{color:#26a69a}
+.m5c-ask{position:absolute;left:8px;top:36px;z-index:6;width:min(280px,calc(100% - 16px));background:#fff;color:#222;border:1px solid #e0e0e0;border-radius:8px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.22);font:400 12.5px/1.4 system-ui}
+html[data-theme=dark] .m5c-ask,body.theme-dark .m5c-ask{background:#111;color:#eee;border-color:#333}
+.m5c-ask p{margin:0 0 10px}
+.m5c-ask .row{display:flex;gap:8px;justify-content:flex-end}
+.m5c-ask button{border:0;background:none;font:600 12.5px system-ui;padding:4px 8px;cursor:pointer;color:#1a5cd6}
+.m5c-ask button.yes{color:#26a69a}
+.m5c-ask[hidden]{display:none}
 .m5c-idea{margin:0 var(--pad,16px) 12px;background:var(--s1,#fff);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .m5c-idea .h{font-size:13px;font-weight:700;margin-bottom:6px}
 .m5c-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--tx2,#666);font-variant-numeric:tabular-nums}.m5c-idea .r:first-of-type{border-top:0}
@@ -143,10 +157,52 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
     $('m5cTfLab').textContent = S.tf;
     $('m5cBulb').classList.toggle('on', S.ideas); $('m5cIdea').hidden = !S.ideas;
   }
-  const pop = $('m5cPop');
+  function marketList() {
+    const d = window.ATSMT5 && window.ATSMT5.data && window.ATSMT5.data();
+    const extra = (d && (d.symbols || d.markets || (d.ea && (d.ea.symbols || d.ea.markets)))) || [];
+    const out = [], seen = new Set();
+    const add = raw => {
+      const name = typeof raw === 'string' ? raw : (raw && (raw.name || raw.symbol || raw[0]));
+      if (!name) return; const m = resolve(name); if (seen.has(m[1])) return; seen.add(m[1]); out.push(m);
+    };
+    extra.forEach(add); MARKETS.forEach(m => add(m[0]));
+    const rank = n => /^Volatility/i.test(n) ? 0 : /^Jump/i.test(n) ? 1 : /^Crash|^Boom/i.test(n) ? 2 : 3;
+    out.sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]));
+    return out;
+  }
+  function hasOpenPos() {
+    if (S.pos && S.pos.length) return true;
+    const d = window.ATSMT5 && window.ATSMT5.data && window.ATSMT5.data();
+    return !!(d && d.ea && d.ea.position);
+  }
+  const pop = $('m5cPop'), askEl = $('m5cAsk');
   function closePop() { pop.hidden = true; pop.className = 'm5c-pop'; pop.innerHTML = ''; }
+  function closeAsk() { if (!askEl) return; askEl.hidden = true; askEl.innerHTML = ''; }
+  function tinyConfirm(text) {
+    return new Promise(res => {
+      closePop();
+      askEl.innerHTML = `<p>${esc(text)}</p><div class="row"><button type="button" data-no>Cancel</button><button type="button" class="yes" data-yes>Switch</button></div>`;
+      askEl.hidden = false;
+      const done = ok => { closeAsk(); res(ok); };
+      askEl.querySelector('[data-yes]').onclick = () => done(true);
+      askEl.querySelector('[data-no]').onclick = () => done(false);
+    });
+  }
+  async function pickSymbol(name) {
+    const m = resolve(name);
+    if (m[1] === S.deriv && m[0] === S.mt5Name) { closePop(); return; }
+    if (hasOpenPos()) {
+      const ok = await tinyConfirm('A trade is open on ' + S.mt5Name + '. Switch the EA to ' + m[0] + '?');
+      if (!ok) return;
+    }
+    closePop();
+    setMarket(m[0], true);
+    load();
+    const M = window.ATSMT5;
+    if (M && M.saveSymbol) { const ok = await M.saveSymbol(S.mt5Name); if (ok) S.pick = false; }
+  }
   $('m5cSymBtn').addEventListener('click', e => {
-    e.stopPropagation();
+    e.stopPropagation(); closeAsk();
     const x = e.target.closest('b') ? 'tf' : 'sym';
     if (!pop.hidden && pop.dataset.kind === x) return closePop();
     pop.dataset.kind = x; pop.hidden = false;
@@ -155,15 +211,15 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
       pop.innerHTML = TFS.map(t => `<button type="button" data-tf="${t[0]}" class="${t[0] === S.tf ? 'on' : ''}">${t[0]}</button>`).join('');
     } else {
       pop.className = 'm5c-pop';
-      pop.innerHTML = MARKETS.map(m => `<button type="button" data-sym="${m[0]}" class="${m[1] === S.deriv ? 'on' : ''}">${m[0]}</button>`).join('');
+      pop.innerHTML = marketList().map(m => `<button type="button" data-sym="${m[0]}" class="${m[1] === S.deriv ? 'on' : ''}">${m[0]}</button>`).join('');
     }
   });
   pop.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.tf) { S.tf = b.dataset.tf; localStorage.setItem('an.mt5.tf', S.tf); syncUI(); closePop(); load(); }
-    if (b.dataset.sym) { setMarket(b.dataset.sym, true); closePop(); load(); }
+    if (b.dataset.sym) pickSymbol(b.dataset.sym);
   });
-  document.addEventListener('click', e => { if (!e.target.closest('#m5cPop,#m5cSymBtn')) closePop(); });
+  document.addEventListener('click', e => { if (!e.target.closest('#m5cPop,#m5cSymBtn,#m5cAsk')) { closePop(); closeAsk(); } });
   $('m5cBulb').addEventListener('click', () => { S.ideas = !S.ideas; localStorage.setItem('an.mt5.ideas', S.ideas ? '1' : '0'); syncUI(); analyze(); draw(); });
 
   /* ---------- positions ---------- */
@@ -539,7 +595,7 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { if (!ws || ws.readyState > 1) load(); poll(true); } });
   syncUI();
 
-  const VER = '5.12.6', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.7', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerMt5Chart = { show: start, hide: stop, state: S, setMarket };

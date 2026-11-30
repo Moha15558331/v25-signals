@@ -17,7 +17,7 @@ const STATE = { in_trade: ['In a trade', 'live'], watching: ['Watching', 'live']
 const f = (k, label, type, unit, hint, show) => ({ k, label, type, unit, hint, show });
 const recOn = d => !!d.rec_on, sesOn = d => !!d.sessions_on;
 const SCHEMA = [
-  { title: 'Trade', fields: [f('symbol', 'Symbol', 's'), f('lots', 'Lot size', 'n'), f('tp_usd', 'Take profit', 'n', '$'), f('sl_usd', 'Stop loss', 'n', '$'), f('reverse', 'Reverse signals', 'b'), f('max_minutes', 'Max trade time', 'i', 'min'), f('deviation', 'Max slippage', 'i', 'pts')] },
+  { title: 'Trade', fields: [f('lots', 'Lot size', 'n'), f('tp_usd', 'Take profit', 'n', '$'), f('sl_usd', 'Stop loss', 'n', '$'), f('reverse', 'Reverse signals', 'b'), f('max_minutes', 'Max trade time', 'i', 'min'), f('deviation', 'Max slippage', 'i', 'pts')] },
   { title: 'Loss recovery', fields: [f('rec_on', 'Recovery', 'b'), f('rec_factor', 'Factor', 'n', '×', '', recOn), f('rec_steps', 'Max steps', 'i', '', '', recOn), f('rec_max_lot', 'Max lot', 'n', '', '', recOn), f('rec_reset_win', 'Reset on any win', 'b', '', '', recOn)] },
   { title: 'Signal', fields: [f('conf', 'Agreement', 'i', '%'), f('min_score', 'Min score', 'n'), f('check_sec', 'Check every', 'i', 's')] },
   { title: 'Sessions', fields: [f('sessions_on', 'Sessions', 'b'), f('sessions', 'Sessions per day', 'i', '', '', sesOn), f('ses_tp', 'Session target', 'n', '$', '', sesOn), f('ses_sl', 'Session stop', 'n', '$', 'A session stop locks the bot for the rest of the day', sesOn), f('ses_pause', 'Pause between', 'i', 's', '', sesOn)] },
@@ -118,13 +118,30 @@ function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
   put('m5Tr', `<section class="card"><div class="card-h"><h3>Recent trades</h3>${a.demo ? '<button type="button" class="link" id="mt5ClearHist">Clear</button>' : ''}</div><ul class="trades">${tr || '<li class="empty">No trades yet</li>'}</ul></section>`);
   if (!M.form) M.form = new window.ATSForm($('m5Form'), SCHEMA, set, { prefix: 'm5', onChange: fm => { $('m5Save').hidden = !fm.dirty; } });
   else M.form.patch(set);
+  const symRow = document.querySelector('#m5Form [data-row="symbol"]'); if (symRow) symRow.remove();
   M.form.setDisabled(M.busy && false);
   const acct = `${esc(a.server || '')} · ${d.age_s != null ? 'heartbeat ' + d.age_s + 's' : ''}`; if ($('m5Acct').textContent !== acct) $('m5Acct').textContent = acct;
   $('m5Reset').hidden = !a.demo; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (M.tab || M.home)) loop(); });
-window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy: () => M.busy, form: () => M.form };
+async function saveSymbol(name) {
+  const raw = String(name || '').trim();
+  if (!raw) { A().toast({ level: 'error', title: 'Fill in every field' }); return false; }
+  const r = R(); if (!r || !r.hasKey()) { A().toast({ level: 'error', title: 'Connect your server on Home first' }); return false; }
+  const fm = M.form;
+  const cur = (M.d && M.d.ea && M.d.ea.settings) || (fm && fm.base) || {};
+  const body = Object.assign({}, cur, { symbol: raw });
+  try {
+    M.d = await r.api('POST', '/api/mt5/settings', body);
+    if (fm && !fm.dirty) fm.saved(Object.assign({}, fm.draft, (M.d.ea && M.d.ea.settings) || body));
+    else if (fm && fm.base) fm.base.symbol = raw;
+    A().toast({ level: 'win', title: 'MT5 settings saved', text: 'The EA applies them live' });
+    const err = M.d && M.d.ea && M.d.ea.last_order && M.d.ea.last_order.error; if (err) A().toast({ level: 'error', title: 'Broker / EA', text: err });
+    return true;
+  } catch (e) { A().toast({ level: 'error', title: e.message }); return false; }
+}
+window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy: () => M.busy, form: () => M.form, saveSymbol };
 loop();
 })();
 
-// MT5 chart (v5.12.6) — opens on this details page; see mt5chart.js
-if (!window.__anMt5Chart) { const s = document.createElement('script'); s.src = './mt5chart.js?v=4'; document.body.appendChild(s); }
+// MT5 chart (v5.12.7) — opens on this details page; see mt5chart.js
+if (!window.__anMt5Chart) { const s = document.createElement('script'); s.src = './mt5chart.js?v=5'; document.body.appendChild(s); }

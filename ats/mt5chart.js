@@ -1,4 +1,4 @@
-/* Deriv ATS · MT5 chart (v5.12.5): opens on the ATS MT5 details page. MT5-style candles, pinch/pan, countdown, clean TP/SL boxes. */
+/* Deriv ATS · MT5 chart (v5.12.6): opens on the ATS MT5 details page. Auto-fit visible candles + TP/SL, MT5 bar spacing, clip to plot. */
 (() => {
   'use strict';
   if (window.__anMt5Chart) return; window.__anMt5Chart = 1;
@@ -335,18 +335,15 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
     const P = pal(); x.fillStyle = P.bg; x.fillRect(0, 0, w, h);
     const pad = { l: 4, r: 68, t: 38, b: 22 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
     if (S.c.length < 2) { x.fillStyle = P.axis; x.font = '400 11px system-ui, sans-serif'; x.fillText('Loading…', pad.l + 8, pad.t + 20); return; }
+    if (!S.bw) S.bw = Math.max(2, Math.min(22, pw / 90));
     const cw = S.bw, cnt = Math.max(12, Math.floor(pw / cw)), maxR = Math.max(0, S.c.length - 8); S.offR = Math.max(0, Math.min(maxR, S.offR || 0));
     const end = S.c.length - Math.round(S.offR), cs = S.c.slice(Math.max(0, end - cnt), end), off = Math.max(0, end - cnt), step = cw;
     if (off < 20) loadMore(); $('m5cLive').hidden = S.offR < 1;
     let lo = Infinity, hi = -Infinity; for (const c of cs) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
     const I = S.ideas && S.idea; if (I && I.fib) { [I.fib.r618, I.fib.r786].forEach(v => { if (v > lo - (hi - lo) * 0.3 && v < hi + (hi - lo) * 0.3) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); }
-    const tPx = []; for (const p of S.pos) [p.open, p.tp, p.sl, p.price].forEach(v => { if (+v) tPx.push(+v); });
-    if (tPx.length) {
-      const tLo = Math.min(...tPx), tHi = Math.max(...tPx), tSp = (tHi - tLo) || 1;
-      lo = Math.max(Math.min(lo, tLo), tLo - tSp * 0.7);
-      hi = Math.min(Math.max(hi, tHi), tHi + tSp * 0.7);
-    }
-    const sp = (hi - lo) || 1; lo -= sp * 0.06; hi += sp * 0.06;
+    // Fit every visible candle plus entry/TP/SL, then ~8% pad. Do not crop the swing to the trade.
+    for (const p of S.pos) [p.open, p.tp, p.sl].forEach(v => { if (+v) { lo = Math.min(lo, +v); hi = Math.max(hi, +v); } });
+    const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
     if (S.ys && S.ys !== 1) { const mid = (lo + hi) / 2, half = (hi - lo) / 2 * S.ys; lo = mid - half; hi = mid + half; }
     const Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + (i + 0.5) * step;
     function Xep(ep) {
@@ -380,7 +377,7 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
     const lx = X(cs.length - 1);
     x.fillStyle = P.axis; x.beginPath(); x.moveTo(lx, h - 18); x.lineTo(lx - 4, h - 12); x.lineTo(lx + 4, h - 12); x.fill();
 
-    x.save(); x.beginPath(); x.rect(0, pad.t - 2, w - pad.r, ph + 4); x.clip();
+    x.save(); x.beginPath(); x.rect(pad.l, pad.t, pw, ph); x.clip();
     if (I) {
       const band = Math.max(I.A * 0.15, (hi - lo) * 0.004);
       for (const L of I.lv) { if (L.price < lo || L.price > hi) continue; const rgb = L.price <= cs[cs.length - 1].close ? P.sup : P.res, a = L.strength === 'strong' ? 0.18 : L.strength === 'medium' ? 0.12 : 0.07;
@@ -435,7 +432,7 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
     for (const L of labels) {
       L.y = Math.min(maxY, Math.max(minY, L.y));
       const hit = kept.some(k => Math.abs(k.y - L.y) < 15);
-      if (hit && (L.pri || 0) >= 2) continue; // hide live/lot if tight
+      if (hit && (L.pri || 0) >= 1) continue; // hide lot / live P/L if they would overlap TP/SL
       if (hit) L.y = (kept[kept.length - 1].y + 16);
       if (L.y > maxY) continue;
       kept.push(L);
@@ -444,7 +441,7 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
     for (let i = 1; i < kept.length; i++) if (kept[i].y < kept[i - 1].y + 16) kept[i].y = kept[i - 1].y + 16;
     for (const L of kept) {
       if (L.y > maxY) continue;
-      const xx = Math.max(pad.l + 4, Math.min(L.x, (wrap.clientWidth - pad.r - 4)) - L.w);
+      const xx = Math.max(pad.l + 4, Math.min(L.x, (wrap.clientWidth - pad.r - 10)) - L.w);
       x.fillStyle = L.bg; x.beginPath(); rr(x, xx, L.y, L.w, L.h, 3); x.fill();
       x.fillStyle = L.fg; x.textAlign = 'left'; x.fillText(L.text, xx + 5, L.y + 11);
     }
@@ -478,8 +475,9 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
     x.closePath(); x.fill();
     const lots = p.lots != null ? p.lots : p.volume;
     const right = x0 + bw - 2;
-    const add = (text, y, bg, fg, pri) => labels.push({ text, x: right, y: y - 7, bg, fg, pri: pri || 0 });
-    add('Lot ' + lots, ye - (buy ? 10 : -10), P.entry, '#fff', 1);
+    const add = (text, y, bg, fg, pri, xx) => labels.push({ text, x: xx != null ? xx : right, y: y - 7, bg, fg, pri: pri || 0 });
+    // Keep the lot tag on the entry, well left of the current-price tag.
+    add('Lot ' + lots, ye - (buy ? 10 : -10), P.entry, '#fff', 1, x0 + Math.max(40, Math.min(bw * 0.45, bw - 8)));
     if (hasTp) add('TP ' + fx(tp) + ' · ' + money(p.tp_usd != null ? p.tp_usd : 0, true), Y(tp), `rgb(${P.tp})`, '#fff', 0);
     if (hasSl) add('SL ' + fx(sl) + ' · ' + money(p.sl_usd != null ? -Math.abs(p.sl_usd) : 0, true), Y(sl), `rgb(${P.sl})`, '#fff', 0);
     if (p.profit != null && isFinite(+p.profit)) {
@@ -489,7 +487,7 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
   }
 
   /* ---------- gestures ---------- */
-  S.bw = +localStorage.getItem('an.mt5.bw') || 5;
+  S.bw = +localStorage.getItem('an.mt5.bw') || 0;
   const clampBw = v => Math.max(2, Math.min(22, v));
   const G = { p: null };
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -541,7 +539,7 @@ html[data-theme=dark] .m5c-pop,body.theme-dark .m5c-pop{background:#161616;borde
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { if (!ws || ws.readyState > 1) load(); poll(true); } });
   syncUI();
 
-  const VER = '5.12.5', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.6', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerMt5Chart = { show: start, hide: stop, state: S, setMarket };

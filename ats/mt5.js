@@ -126,5 +126,5 @@ window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy:
 loop();
 })();
 
-// MT5 chart (v5.12.5) — opens on this details page; see mt5chart.js
-if (!window.__anMt5Chart) { const s = document.createElement('script'); s.src = './mt5chart.js?v=3'; document.body.appendChild(s); }
+// MT5 chart (v5.12.6) — opens on this details page; see mt5chart.js
+if (!window.__anMt5Chart) { const s = document.createElement('script'); s.src = './mt5chart.js?v=4'; document.body.appendChild(s); }

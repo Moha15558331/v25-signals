@@ -262,6 +262,6 @@ if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai
 
 // MT5 chart (v5.12.4) — see mt5chart.js (waits for Charts so showView wraps last)
 (() => {
-  const load = () => { if (window.__anMt5Chart) return; const s = document.createElement('script'); s.src = './mt5chart.js?v=1'; document.body.appendChild(s); };
+  const load = () => { if (window.__anMt5Chart) return; const s = document.createElement('script'); s.src = './mt5chart.js?v=2'; document.body.appendChild(s); };
   let n = 0; const w = setInterval(() => { n++; if (window.__anCharts || n > 80) { clearInterval(w); load(); } }, 50);
 })();

@@ -104,15 +104,17 @@ body.theme-dark .m5c-wrap{background:#0e1621}
 
   /* ---------- positions ---------- */
   function mockPos() {
-    const last = S.c[S.c.length - 1], px = last ? last.close : 946500, ep = last ? last.epoch : Math.floor(Date.now() / 1000) - 180;
-    const lots = 0.005, open = +(px - 80).toFixed(2), tp = +(open + 200).toFixed(2), sl = +(open - 2000).toFixed(2), price = px;
-    const usdPer = lots; // V25: $1 per 1.0 price per 1.0 lot
+    const last = S.c[S.c.length - 1], px = last ? last.close : 946500;
+    const g = gran(), back = S.c.length > 24 ? S.c[S.c.length - 19] : last;
+    const ep = (back && back.epoch) || Math.floor(Date.now() / 1000) - 18 * g;
+    const lots = 0.005, open = +(px - 80).toFixed(2), tp = +(open + 200).toFixed(2), sl = +(open - 600).toFixed(2), price = px;
+    const usdPer = lots;
     const profit = r2((price - open) * usdPer);
     return {
       ok: true, mock: true,
       symbol: { name: 'Volatility 25 (1s) Index', digits: 2, point: 0.01, contract_size: 1, bid: px, ask: px + 70, tick_value: 0.01, tick_size: 0.01, min_lot: 0.005, usd_per_1_0_move: 0.005 },
       account: { balance: 9954.33, equity: r2(9954.33 + profit), currency: 'USD', demo: true, server: 'Deriv-Demo', floating: profit },
-      positions: [{ ticket: 0, type: 'buy', dir: 'up', symbol: 'Volatility 25 (1s) Index', open_time: ep - 240, open, volume: lots, lots, sl, tp, price, profit, tp_usd: 1, sl_usd: 10, comment: 'ATS up 95%' }],
+      positions: [{ ticket: 0, type: 'buy', dir: 'up', symbol: 'Volatility 25 (1s) Index', open_time: ep, open, volume: lots, lots, sl, tp, price, profit, tp_usd: 1, sl_usd: 3, comment: 'ATS up 95%' }],
       deals: [], floating: profit
     };
   }
@@ -279,8 +281,13 @@ body.theme-dark .m5c-wrap{background:#0e1621}
     if (off < 20) loadMore(); $('m5cLive').hidden = S.offR < 1;
     let lo = Infinity, hi = -Infinity; for (const c of cs) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
     const I = S.ideas && S.idea; if (I && I.fib) { [I.fib.r618, I.fib.r786].forEach(v => { if (v > lo - (hi - lo) * 0.3 && v < hi + (hi - lo) * 0.3) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); }
-    for (const p of S.pos) { [p.open, p.tp, p.sl, p.price].forEach(v => { if (+v) { lo = Math.min(lo, +v); hi = Math.max(hi, +v); } }); }
-    const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
+    const tPx = []; for (const p of S.pos) [p.open, p.tp, p.sl, p.price].forEach(v => { if (+v) tPx.push(+v); });
+    if (tPx.length) {
+      const tLo = Math.min(...tPx), tHi = Math.max(...tPx), tSp = (tHi - tLo) || 1;
+      lo = Math.max(Math.min(lo, tLo), tLo - tSp * 0.7);
+      hi = Math.min(Math.max(hi, tHi), tHi + tSp * 0.7);
+    }
+    const sp = (hi - lo) || 1; lo -= sp * 0.10; hi += sp * 0.10;
     if (S.ys && S.ys !== 1) { const mid = (lo + hi) / 2, half = (hi - lo) / 2 * S.ys; lo = mid - half; hi = mid + half; }
     const Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + (i + 0.5) * step;
     function Xep(ep) {
@@ -291,11 +298,11 @@ body.theme-dark .m5c-wrap{background:#0e1621}
     }
     const nowX = Xep(S.c[S.c.length - 1].epoch + gran() * 0.2) + 18;
     // dotted grid + price + time axis
-    x.strokeStyle = P.grid; x.lineWidth = 1; x.setLineDash([1, 3]); x.fillStyle = P.axis; x.textAlign = 'left';
-    for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.setLineDash([]); x.fillText(fx(v), w - pad.r + 6, y + 3.5); x.setLineDash([1, 3]); }
+    x.strokeStyle = P.grid; x.lineWidth = 1; x.setLineDash([2, 4]); x.fillStyle = P.axis; x.textAlign = 'left';
+    for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - pad.r, y); x.stroke(); x.setLineDash([]); x.fillText(fx(v), w - pad.r + 6, y + 3.5); x.setLineDash([2, 4]); }
     const tStep = Math.max(1, Math.round(cs.length / 5));
     x.textAlign = 'center'; x.font = '600 9.5px system-ui, sans-serif';
-    for (let i = 0; i < cs.length; i += tStep) { const cx = X(i), y = h - 6; x.beginPath(); x.moveTo(Math.round(cx) + 0.5, pad.t); x.lineTo(Math.round(cx) + 0.5, pad.t + ph); x.stroke(); x.setLineDash([]); x.fillStyle = P.axis; x.fillText(fmtTime(cs[i].epoch), cx, y); x.setLineDash([1, 3]); x.fillStyle = P.axis; }
+    for (let i = 0; i < cs.length; i += tStep) { const cx = X(i), y = h - 6; x.beginPath(); x.moveTo(Math.round(cx) + 0.5, pad.t); x.lineTo(Math.round(cx) + 0.5, pad.t + ph); x.stroke(); x.setLineDash([]); x.fillStyle = P.axis; x.fillText(fmtTime(cs[i].epoch), cx, y); x.setLineDash([2, 4]); x.fillStyle = P.axis; }
     x.setLineDash([]); x.textAlign = 'left'; x.font = '600 10.5px system-ui, sans-serif';
     x.save(); x.beginPath(); x.rect(0, pad.t - 2, w - pad.r, ph + 4); x.clip();
     if (I) {
@@ -320,8 +327,9 @@ body.theme-dark .m5c-wrap{background:#0e1621}
       if (upm) { x.moveTo(cx, y - 6); x.lineTo(cx - 5, y + 3); x.lineTo(cx + 5, y + 3); } else { x.moveTo(cx, y + 6); x.lineTo(cx - 5, y - 3); x.lineTo(cx + 5, y - 3); }
       x.fill(); x.font = '700 9px system-ui, sans-serif'; x.textAlign = 'center'; if (m === I.br[I.br.length - 1]) x.fillText('B&R', Math.min(cx, w - pad.r - 12), upm ? y + 13 : y - 7); x.font = '600 10.5px system-ui, sans-serif'; x.textAlign = 'left'; }
 
-    // open trades
-    for (const p of S.pos) drawTrade(x, p, { Xep, Y, w, pad, P, nowX, lo, hi });
+    // open trades (boxes + arrows inside the plot clip)
+    const tradeLabels = [];
+    for (const p of S.pos) drawTrade(x, p, { Xep, Y, w, h, pad, P, nowX, lo, hi }, tradeLabels);
     const now = Date.now();
     for (const ex of S.exits) {
       const a = Math.max(0, (ex.until - now) / 2200), cx = Xep(ex.t), cy = Y(ex.close);
@@ -329,6 +337,7 @@ body.theme-dark .m5c-wrap{background:#0e1621}
       x.font = '700 9px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('x', cx, cy - 7); x.globalAlpha = 1; x.textAlign = 'left';
     }
     x.restore();
+    placeLabels(x, tradeLabels, pad, h);
 
     const lc = S.c[S.c.length - 1].close, ly = Math.max(pad.t + 9, Math.min(pad.t + ph - 9, Y(lc)));
     x.strokeStyle = P.axis; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(pad.l, ly); x.lineTo(w - pad.r, ly); x.stroke(); x.setLineDash([]);
@@ -340,22 +349,34 @@ body.theme-dark .m5c-wrap{background:#0e1621}
     $('m5cPx').textContent = fx(lc);
   }
 
-  function labelBar(x, text, X, y, bg, fg, align) {
+  function placeLabels(x, labels, pad, H) {
+    if (!labels.length) return;
     x.font = '700 9.5px system-ui, sans-serif';
-    const w = Math.ceil(x.measureText(text).width) + 12, h = 16, xx = align === 'left' ? X : X - w, yy = y - h / 2;
-    x.fillStyle = bg; x.beginPath(); rr(x, xx, yy, w, h, 3); x.fill();
-    x.fillStyle = fg; x.textAlign = 'left'; x.fillText(text, xx + 6, yy + 11.5);
-    return { x: xx, y: yy, w, h };
+    labels.forEach(L => { L.w = Math.ceil(x.measureText(L.text).width) + 12; L.h = 16; });
+    const minY = pad.t + 2, maxY = H - pad.b - 18;
+    labels.sort((a, b) => a.y - b.y);
+    for (let i = 0; i < labels.length; i++) {
+      if (i) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 17);
+      labels[i].y = Math.min(maxY, Math.max(minY, labels[i].y));
+    }
+    for (let i = labels.length - 2; i >= 0; i--) {
+      if (labels[i].y > labels[i + 1].y - 17) labels[i].y = labels[i + 1].y - 17;
+      labels[i].y = Math.max(minY, labels[i].y);
+    }
+    for (const L of labels) {
+      const xx = Math.max(pad.l + 4, L.x - L.w);
+      x.fillStyle = L.bg; x.beginPath(); rr(x, xx, L.y, L.w, L.h, 3); x.fill();
+      x.fillStyle = L.fg; x.textAlign = 'left'; x.fillText(L.text, xx + 6, L.y + 11.5);
+    }
   }
-  function drawTrade(x, p, G) {
+  function drawTrade(x, p, G, labels) {
     const { Xep, Y, w, pad, P, nowX } = G;
     const buy = p.dir === 'up' || p.type === 'buy';
     const entry = +p.open, cur = +(p.price != null ? p.price : (S.c.at(-1) || {}).close), tp = +p.tp || 0, sl = +p.sl || 0;
-    const x0 = Xep(+p.open_time || S.c[0].epoch), x1 = Math.max(x0 + 36, Math.min(w - pad.r - 4, nowX));
+    const x0 = Xep(+p.open_time || S.c[0].epoch), x1 = Math.max(x0 + 36, Math.min(w - pad.r - 6, nowX));
     const bw = Math.max(20, x1 - x0);
     const ye = Y(entry);
     const hasTp = tp > 0, hasSl = sl > 0;
-    // TP / SL boxes
     if (hasTp) {
       const y1 = ye, y2 = Y(tp), top = Math.min(y1, y2), h = Math.max(2, Math.abs(y2 - y1));
       x.fillStyle = `rgba(${P.tpBg},.16)`; x.fillRect(x0, top, bw, h);
@@ -366,39 +387,34 @@ body.theme-dark .m5c-wrap{background:#0e1621}
       x.fillStyle = `rgba(${P.slBg},.16)`; x.fillRect(x0, top, bw, h);
       x.strokeStyle = `rgba(${P.slBg},.5)`; x.strokeRect(x0 + 0.5, top + 0.5, bw - 1, h - 1);
     }
-    // live floating fill from entry to current
     if (cur && cur !== entry) {
       const y1 = ye, y2 = Y(cur), top = Math.min(y1, y2), h = Math.max(2, Math.abs(y2 - y1));
       const win = buy ? cur >= entry : cur <= entry;
       x.fillStyle = win ? `rgba(${P.liveUp},.38)` : `rgba(${P.liveDn},.38)`;
       x.fillRect(x0, top, bw, h);
     }
-    // entry line
     x.strokeStyle = P.entry; x.setLineDash([]); x.lineWidth = 1.2; x.beginPath(); x.moveTo(x0, ye); x.lineTo(x0 + bw, ye); x.stroke(); x.lineWidth = 1;
-    // arrow
-    x.fillStyle = buy ? P.up : P.dn; x.beginPath();
-    if (buy) { x.moveTo(x0, ye - 10); x.lineTo(x0 - 6, ye + 2); x.lineTo(x0 + 6, ye + 2); }
-    else { x.moveTo(x0, ye + 10); x.lineTo(x0 - 6, ye - 2); x.lineTo(x0 + 6, ye - 2); }
-    x.fill();
+    x.fillStyle = buy ? P.up : P.dn; x.strokeStyle = P.bg; x.lineWidth = 1.5; x.beginPath();
+    if (buy) { x.moveTo(x0, ye - 13); x.lineTo(x0 - 8, ye + 3); x.lineTo(x0 + 8, ye + 3); }
+    else { x.moveTo(x0, ye + 13); x.lineTo(x0 - 8, ye - 3); x.lineTo(x0 + 8, ye - 3); }
+    x.closePath(); x.fill(); x.stroke(); x.lineWidth = 1;
     const lots = p.lots != null ? p.lots : p.volume;
     const rrV = (p.tp_usd > 0 && p.sl_usd > 0) ? (p.tp_usd / p.sl_usd) : (hasTp && hasSl ? Math.abs(tp - entry) / Math.abs(entry - sl) : null);
     const rrTxt = rrV != null && isFinite(rrV) ? ' · RR ' + rrV.toFixed(2) : '';
     const right = x0 + bw - 2;
-    labelBar(x, 'Price ' + fx(entry) + ' · Lot ' + lots + rrTxt, right, ye - (buy ? 14 : -14), P.entry, P.entryTx, 'right');
+    const add = (text, y, bg, fg) => labels.push({ text, x: right, y: y - 8, bg, fg });
+    add('Price ' + fx(entry) + ' · Lot ' + lots + rrTxt, ye - (buy ? 12 : -12), P.entry, P.entryTx);
     if (hasTp) {
-      const yTp = Y(tp), tpUsd = p.tp_usd != null ? +p.tp_usd : null;
-      const txt = 'TP ' + fx(tp) + ' · ' + fmtPts(ptsOf(tp, entry)) + ' pts · ' + money(tpUsd != null ? tpUsd : 0, true);
-      labelBar(x, txt, right, yTp, `rgb(${P.tpBg})`, '#fff', 'right');
+      const tpUsd = p.tp_usd != null ? +p.tp_usd : null;
+      add('TP ' + fx(tp) + ' · ' + fmtPts(ptsOf(tp, entry)) + ' pts · ' + money(tpUsd != null ? tpUsd : 0, true), Y(tp), `rgb(${P.tpBg})`, '#fff');
     }
     if (hasSl) {
-      const ySl = Y(sl), slUsd = p.sl_usd != null ? +p.sl_usd : null;
-      const txt = 'SL ' + fx(sl) + ' · ' + fmtPts(-ptsOf(sl, entry)) + ' pts · ' + money(slUsd != null ? -Math.abs(slUsd) : 0, true);
-      labelBar(x, txt, right, ySl, `rgb(${P.slBg})`, '#fff', 'right');
+      const slUsd = p.sl_usd != null ? +p.sl_usd : null;
+      add('SL ' + fx(sl) + ' · ' + fmtPts(-ptsOf(sl, entry)) + ' pts · ' + money(slUsd != null ? -Math.abs(slUsd) : 0, true), Y(sl), `rgb(${P.slBg})`, '#fff');
     }
     if (p.profit != null && isFinite(+p.profit)) {
-      const yC = Y(cur || entry);
       const win = +p.profit >= 0;
-      labelBar(x, money(p.profit, true), right, yC + (win === buy ? -16 : 16), win ? `rgb(${P.liveUp})` : `rgb(${P.liveDn})`, '#fff', 'right');
+      add(money(p.profit, true), Y(cur || entry) + (win === buy ? -14 : 14), win ? `rgb(${P.liveUp})` : `rgb(${P.liveDn})`, '#fff');
     }
   }
 

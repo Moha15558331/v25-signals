@@ -369,6 +369,6 @@
   setV(); [1500, 5000, 10000, 15000].forEach(t => setTimeout(setV, t));
   try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }
   window.AnalyzerTrade = { show: showTrade, state: S };
-  // Charts page (v5.12.1) — see charts.js
-  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=4'; document.body.appendChild(c); }
+  // Charts page (v5.12.8) — see charts.js
+  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=5'; document.body.appendChild(c); }
 })();

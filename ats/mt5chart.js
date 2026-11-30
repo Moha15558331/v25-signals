@@ -1,4 +1,4 @@
-/* Deriv ATS · MT5 chart (v5.12.6): opens on the ATS MT5 details page. Auto-fit visible candles + TP/SL, MT5 bar spacing, clip to plot. */
+/* Deriv ATS · MT5 chart (v5.12.9): taller plot (~65dvh), toolbar ideas icon, symbol picker, sliding M1–MN bar. */
 (() => {
   'use strict';
   if (window.__anMt5Chart) return; window.__anMt5Chart = 1;
@@ -83,8 +83,11 @@
   const host = $('m5cHost');
   host.innerHTML = `
     <div class="m5c-tfslot" id="m5cTfSlot">
-      <div class="m5c-tools"><button type="button" class="m5c-tftop" id="m5cTfTop" aria-label="Timeframe">M5</button></div>
-      <div class="m5c-tfrow" id="m5cTfRow"><button type="button" data-tf="M1">M1</button><button type="button" data-tf="M5">M5</button><button type="button" data-tf="M15">M15</button><button type="button" data-tf="M30">M30</button><button type="button" data-tf="H1">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button><button type="button" data-tf="W1">W1</button><button type="button" data-tf="MN">MN</button></div>
+      <div class="m5c-tfmain">
+        <div class="m5c-tools"><button type="button" class="m5c-tftop" id="m5cTfTop" aria-label="Timeframe">M5</button></div>
+        <div class="m5c-tfrow" id="m5cTfRow"><button type="button" data-tf="M1">M1</button><button type="button" data-tf="M5">M5</button><button type="button" data-tf="M15">M15</button><button type="button" data-tf="M30">M30</button><button type="button" data-tf="H1">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button><button type="button" data-tf="W1">W1</button><button type="button" data-tf="MN">MN</button></div>
+      </div>
+      <button type="button" class="m5c-bulb" id="m5cBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
     </div>
     <div class="m5c-wrap" id="m5cWrap">
       <canvas id="m5cCanvas"></canvas>
@@ -92,20 +95,20 @@
         <button type="button" class="m5c-sym" id="m5cSymBtn" aria-label="Market"><span id="m5cSymName">Volatility 25 (1s) Index</span> <i>▾</i> <b id="m5cTfLab">M5</b></button>
         <div class="m5c-sub" id="m5cSub">Constant Volatility of 25% with a tick every 1 second</div>
       </div>
-      <button type="button" class="m5c-bulb" id="m5cBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
       <button type="button" class="m5c-live" id="m5cLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       <div class="m5c-pop" id="m5cPop" hidden></div>
       <div class="m5c-ask" id="m5cAsk" hidden></div>
-    </div>
-    <div class="m5c-idea" id="m5cIdea" hidden></div>`;
+      <div class="m5c-idea" id="m5cIdea" hidden></div>
+    </div>`;
   const st = document.createElement('style');
   st.textContent = `
-#m5cHost{margin:0 calc(-1 * var(--pad,16px)) 12px;position:relative}
+#m5cHost{margin:0 calc(-1 * var(--pad,16px)) 12px;position:relative;display:flex;flex-direction:column;height:65dvh;min-height:280px}
+.m5c-tfslot{flex:none;display:flex;align-items:center;height:40px;background:#000;overflow:hidden}
+.m5c-tfmain{flex:1;min-width:0;position:relative;height:40px;overflow:hidden}
 .m5c-tools{height:40px;display:flex;align-items:center;padding:0 12px;background:#000;position:relative;z-index:2}
 html[data-theme=light] .m5c-tools,body.theme-light .m5c-tools{background:#fff}
 .m5c-tftop{border:0;background:none;padding:0;margin:0;font:400 18px/1 system-ui,-apple-system,sans-serif;color:#fff;cursor:pointer}
 html[data-theme=light] .m5c-tftop,body.theme-light .m5c-tftop{color:#111}
-.m5c-tfslot{position:relative;overflow:hidden;height:40px;background:#000}
 html[data-theme=light] .m5c-tfslot,body.theme-light .m5c-tfslot{background:#fff}
 .m5c-tfrow{position:absolute;left:0;right:0;top:0;height:40px;z-index:7;display:flex;align-items:center;justify-content:space-around;padding:0 4px;background:#000;transform:translateY(-110%);transition:transform .22s ease;pointer-events:none}
 html[data-theme=light] .m5c-tfrow,body.theme-light .m5c-tfrow{background:#fff}
@@ -115,7 +118,7 @@ html[data-theme=light] .m5c-tfrow button,body.theme-light .m5c-tfrow button{colo
 .m5c-tfrow button.on{color:#1a5cd6;font-weight:500}
 html[data-theme=light] .m5c-tfrow button.on,body.theme-light .m5c-tfrow button.on{color:#1a5cd6}
 html[data-theme=dark] .m5c-tfrow button.on,body.theme-dark .m5c-tfrow button.on{color:#2b6bff}
-.m5c-wrap{position:relative;height:min(56vh,480px);background:#fff;overflow:hidden;touch-action:none;border-top:1px solid var(--line,rgba(0,0,0,.08));border-bottom:1px solid var(--line,rgba(0,0,0,.08))}
+.m5c-wrap{position:relative;flex:1;min-height:0;height:auto;background:#fff;overflow:hidden;touch-action:none;border:0}
 html[data-theme=dark] .m5c-wrap,body.theme-dark .m5c-wrap{background:#000}
 .m5c-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .m5c-head{position:absolute;left:8px;top:6px;z-index:3;max-width:70%;pointer-events:none;text-align:left}
@@ -123,8 +126,11 @@ html[data-theme=dark] .m5c-wrap,body.theme-dark .m5c-wrap{background:#000}
 html[data-theme=dark] .m5c-sym,body.theme-dark .m5c-sym{color:#9e9e9e}
 .m5c-sym i{font-style:normal;font-size:9px;opacity:.8}.m5c-sym b{font-weight:700;color:inherit;margin-left:2px}
 .m5c-sub{margin-top:1px;font:400 10px/1.3 system-ui,-apple-system,sans-serif;color:#9e9e9e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.m5c-bulb{position:absolute;top:6px;right:78px;z-index:3;width:26px;height:26px;border:0;background:none;color:#9e9e9e;display:grid;place-items:center;cursor:pointer;padding:0}
-.m5c-bulb.on{color:#c88700}
+.m5c-bulb{flex:none;position:relative;top:auto;right:auto;z-index:8;width:40px;height:40px;border:0;background:none;color:#9e9e9e;display:grid;place-items:center;cursor:pointer;padding:0}
+.m5c-bulb.on{color:#1a5cd6}
+html[data-theme=light] .m5c-bulb,body.theme-light .m5c-bulb{color:#6b6b6b}
+html[data-theme=light] .m5c-bulb.on,body.theme-light .m5c-bulb.on{color:#1a5cd6}
+html[data-theme=dark] .m5c-bulb.on,body.theme-dark .m5c-bulb.on{color:#2b6bff}
 .m5c-live{position:absolute;right:78px;bottom:26px;z-index:3;width:26px;height:26px;border-radius:50%;border:1px solid var(--line,rgba(0,0,0,.12));background:rgba(255,255,255,.9);color:#333;display:grid;place-items:center;cursor:pointer}
 html[data-theme=dark] .m5c-live,body.theme-dark .m5c-live{background:rgba(20,20,20,.9);color:#eee;border-color:#333}
 .m5c-live[hidden],.m5c-pop[hidden]{display:none}
@@ -145,7 +151,8 @@ html[data-theme=dark] .m5c-ask,body.theme-dark .m5c-ask{background:#111;color:#e
 .m5c-ask button{border:0;background:none;font:600 12.5px system-ui;padding:4px 8px;cursor:pointer;color:#1a5cd6}
 .m5c-ask button.yes{color:#26a69a}
 .m5c-ask[hidden]{display:none}
-.m5c-idea{margin:0 var(--pad,16px) 12px;background:var(--s1,#fff);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.m5c-idea{position:absolute;left:8px;right:76px;bottom:28px;z-index:4;margin:0;max-height:42%;overflow:auto;background:rgba(12,12,12,.92);border:1px solid #333;border-radius:10px;padding:8px 10px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+html[data-theme=light] .m5c-idea,body.theme-light .m5c-idea{background:rgba(255,255,255,.94);border-color:#ddd}
 .m5c-idea .h{font-size:13px;font-weight:700;margin-bottom:6px}
 .m5c-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--tx2,#666);font-variant-numeric:tabular-nums}.m5c-idea .r:first-of-type{border-top:0}
 .m5c-idea .r b{font-weight:700;color:var(--tx,#111)}.m5c-idea .s{color:#26a69a}.m5c-idea .x{color:#ef5350}.m5c-idea .g{color:#c88700}`;
@@ -634,6 +641,7 @@ html[data-theme=dark] .m5c-ask,body.theme-dark .m5c-ask{background:#111;color:#e
   function toLive() { S.offR = 0; S.ys = 1; draw(); }
   $('m5cLive').addEventListener('click', toLive);
   window.addEventListener('resize', draw);
+  window.addEventListener('orientationchange', () => setTimeout(draw, 80));
   new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
@@ -650,7 +658,7 @@ html[data-theme=dark] .m5c-ask,body.theme-dark .m5c-ask{background:#111;color:#e
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { if (!ws || ws.readyState > 1) load(); poll(true); } });
   syncUI();
 
-  const VER = '5.12.8', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.9', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerMt5Chart = { show: start, hide: stop, state: S, setMarket };

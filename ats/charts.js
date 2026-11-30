@@ -1,4 +1,4 @@
-/* Deriv Analyzer · Charts (v5.12.8): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas overlay
+/* Deriv Analyzer · Charts (v5.12.9): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas overlay
  * (auto S/R zones from shared/core.js, swing Fib 61.8/78.6, break-and-retest markers, idea card). */
 (() => {
   'use strict';
@@ -87,8 +87,11 @@
   view.innerHTML = `
     <div class="page-head"><button type="button" class="menu-btn" id="menuBtnCharts" aria-label="Open menu">☰</button><h1 class="page-title"><span>Deriv</span> Charts</h1></div>
     <div class="ch-tfslot" id="chTfSlot">
-      <div class="ch-tools"><button type="button" class="ch-tftop" id="chTfTop" aria-label="Timeframe">M5</button></div>
-      <div class="ch-tfrow" id="chTfRow"><button type="button" data-tf="M1">M1</button><button type="button" data-tf="M5">M5</button><button type="button" data-tf="M15">M15</button><button type="button" data-tf="M30">M30</button><button type="button" data-tf="H1">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button><button type="button" data-tf="W1">W1</button><button type="button" data-tf="MN">MN</button></div>
+      <div class="ch-tfmain">
+        <div class="ch-tools"><button type="button" class="ch-tftop" id="chTfTop" aria-label="Timeframe">M5</button></div>
+        <div class="ch-tfrow" id="chTfRow"><button type="button" data-tf="M1">M1</button><button type="button" data-tf="M5">M5</button><button type="button" data-tf="M15">M15</button><button type="button" data-tf="M30">M30</button><button type="button" data-tf="H1">H1</button><button type="button" data-tf="H4">H4</button><button type="button" data-tf="D1">D1</button><button type="button" data-tf="W1">W1</button><button type="button" data-tf="MN">MN</button></div>
+      </div>
+      <button type="button" class="ch-bulb" id="chBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
     </div>
     <div class="ch-wrap" id="chWrap">
       <canvas id="chCanvas"></canvas>
@@ -96,17 +99,22 @@
         <button type="button" class="ch-sym" id="chSymBtn" aria-label="Market"><span id="chSymName">Volatility 25 (1s) Index</span> <i>▾</i> <b id="chTfLab">M5</b></button>
         <div class="ch-sub" id="chSub">Constant Volatility of 25% with a tick every 1 second</div>
       </div>
-      <button type="button" class="ch-bulb" id="chBulb" aria-label="Ideas" title="Ideas"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
       <button type="button" class="ch-live" id="chLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       <div class="ch-pop" id="chPop" hidden></div>
-    </div>
-    <div class="ch-idea" id="chIdea" hidden></div>`;
+      <div class="ch-idea" id="chIdea" hidden></div>
+    </div>`;
   anchor.parentNode.insertBefore(view, anchor.nextSibling);
   const st = document.createElement('style');
   st.textContent = `
-#viewCharts .page-title{color:var(--text)!important}#viewCharts .page-title span{color:#ff3b5c}
-#viewCharts{padding-bottom:12px}
-.ch-tfslot{position:relative;overflow:hidden;height:40px;background:#000;margin:0 -4px}
+body.charts-full{padding:0!important;margin:0;overflow:hidden}
+body.charts-full .container{max-width:none;width:100%;margin:0;padding:0}
+#viewCharts{display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box;overflow:hidden;background:#000}
+body.theme-light #viewCharts,html[data-theme=light] #viewCharts{background:#fff}
+#viewCharts .page-head{flex:none;margin:0;padding:4px 16px 4px 10px;min-height:48px;padding-right:128px;box-sizing:border-box}
+#viewCharts .page-title{margin:0;color:var(--text)!important;font-size:20px}
+#viewCharts .page-title span{color:#ff3b5c}
+.ch-tfslot{flex:none;display:flex;align-items:center;height:40px;background:#000;margin:0;overflow:hidden}
+.ch-tfmain{flex:1;min-width:0;position:relative;height:40px;overflow:hidden}
 body.theme-light .ch-tfslot,html[data-theme=light] .ch-tfslot{background:#fff}
 .ch-tools{height:40px;display:flex;align-items:center;padding:0 12px;background:#000;position:relative;z-index:2}
 body.theme-light .ch-tools,html[data-theme=light] .ch-tools{background:#fff}
@@ -120,15 +128,18 @@ body.theme-light .ch-tfrow button,html[data-theme=light] .ch-tfrow button{color:
 .ch-tfrow button.on{color:#1a5cd6;font-weight:500}
 body.theme-light .ch-tfrow button.on,html[data-theme=light] .ch-tfrow button.on{color:#1a5cd6}
 html[data-theme=dark] .ch-tfrow button.on,body.theme-dark .ch-tfrow button.on{color:#2b6bff}
-.ch-wrap{position:relative;height:min(62vh,520px);background:#000;margin:0 -4px;overflow:hidden;touch-action:none}
+.ch-wrap{position:relative;flex:1;min-height:0;height:auto;width:100%;background:#000;margin:0;overflow:hidden;touch-action:none;border:0;border-radius:0}
 body.theme-light .ch-wrap,html[data-theme=light] .ch-wrap{background:#fff}
 .ch-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.ch-head{position:absolute;left:8px;top:6px;right:78px;z-index:3;pointer-events:none}
+.ch-head{position:absolute;left:8px;top:6px;right:72px;z-index:3;pointer-events:none}
 .ch-sym{pointer-events:auto;border:0;background:none;padding:0;margin:0;color:#757575;font:600 11.5px/1.25 system-ui,-apple-system,sans-serif;display:flex;align-items:center;gap:4px;cursor:pointer;text-align:left}
 .ch-sym span{color:#9e9e9e;font-weight:600}.ch-sym i{font-style:normal;font-size:9px;color:#9e9e9e}.ch-sym b{font-weight:700;color:#9e9e9e}
 .ch-sub{margin-top:1px;font:400 10px/1.3 system-ui,-apple-system,sans-serif;color:#9e9e9e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ch-bulb{position:absolute;top:6px;right:78px;z-index:3;width:26px;height:26px;border:0;background:none;color:#9e9e9e;display:grid;place-items:center;cursor:pointer;padding:0}
-.ch-bulb.on{color:#fbbf24}
+.ch-bulb{flex:none;position:relative;top:auto;right:auto;z-index:8;width:40px;height:40px;border:0;background:none;color:#9e9e9e;display:grid;place-items:center;cursor:pointer;padding:0}
+.ch-bulb.on{color:#1a5cd6}
+body.theme-light .ch-bulb,html[data-theme=light] .ch-bulb{color:#6b6b6b}
+body.theme-light .ch-bulb.on,html[data-theme=light] .ch-bulb.on{color:#1a5cd6}
+html[data-theme=dark] .ch-bulb.on,body.theme-dark .ch-bulb.on{color:#2b6bff}
 .ch-live{position:absolute;right:76px;bottom:28px;z-index:3;width:28px;height:28px;border-radius:50%;border:1px solid #333;background:rgba(20,20,20,.9);color:#eee;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
 body.theme-light .ch-live,html[data-theme=light] .ch-live{background:rgba(255,255,255,.9);color:#333;border-color:#ddd}
 .ch-live[hidden],.ch-pop[hidden]{display:none}
@@ -138,7 +149,8 @@ body.theme-light .ch-pop,html[data-theme=light] .ch-pop{background:#fff;border-c
 .ch-pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 16px;border-radius:0;font:400 15px/1.3 system-ui,-apple-system,sans-serif;color:#1a5cd6;cursor:pointer}
 html[data-theme=dark] .ch-pop button,body.theme-dark .ch-pop button{color:#2b6bff}
 .ch-pop button.on{background:transparent;font-weight:600}
-.ch-idea{margin-top:10px;background:var(--bg2,#fff);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.ch-idea{position:absolute;left:8px;right:76px;bottom:28px;z-index:4;margin:0;max-height:42%;overflow:auto;background:rgba(12,12,12,.92);border:1px solid #333;border-radius:10px;padding:8px 10px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,255,255,.94);border-color:#ddd}
 .ch-idea .h{font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px}
 .ch-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}.ch-idea .r:first-of-type{border-top:0}
 .ch-idea .r b{font-weight:700;color:var(--text)}.ch-idea .s{color:var(--green,#26a69a)}.ch-idea .x{color:var(--red,#ef5350)}.ch-idea .g{color:var(--ap-gold,#d97706)}
@@ -153,10 +165,12 @@ html[data-theme=dark] .ch-pop button,body.theme-dark .ch-pop button{color:#2b6bf
     try { if (window.DerivShell) window.DerivShell.closeATS(); } catch (e) { }
     prevShow('viewCharts'); view.hidden = false; view.classList.add('active');
     menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
+    document.body.classList.add('charts-full');
     S.visible = true; fillSyms(); syncUI(); load();
+    requestAnimationFrame(() => { draw(); });
   }
   window.showView = function (id) { if (id === 'viewCharts') return showCharts(); hide(); return prevShow.apply(this, arguments); };
-  function hide() { view.hidden = true; view.classList.remove('active'); item.classList.remove('active'); S.visible = false; closePop(); closeTf(); }
+  function hide() { document.body.classList.remove('charts-full'); view.hidden = true; view.classList.remove('active'); item.classList.remove('active'); S.visible = false; closePop(); closeTf(); }
   item.addEventListener('click', () => window.showView('viewCharts'));
   menu.querySelectorAll('.app-menu-item[data-view]').forEach(b => b.addEventListener('click', hide));
 
@@ -424,11 +438,12 @@ html[data-theme=dark] .ch-pop button,body.theme-dark .ch-pop button{color:#2b6bf
   function toLive() { S.offR = 0; S.ys = 1; draw(); }
   $('chLive').addEventListener('click', toLive);
   window.addEventListener('resize', draw);
+  window.addEventListener('orientationchange', () => setTimeout(draw, 80));
   new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible && (!ws || ws.readyState > 1)) load(); });
   syncUI();
-  const VER = '5.12.8', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.9', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(ms => setTimeout(setV, ms));
   window.AnalyzerCharts = { show: showCharts, state: S, setMarket };

@@ -259,3 +259,9 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
 if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=8'; document.body.appendChild(a); }
 // Manual trade + Charts (v5.12.2) — see trade.js, charts.js
 (() => { const t = document.createElement('script'); t.src = './trade.js?v=5'; document.body.appendChild(t); })();
+
+// MT5 chart (v5.12.4) — see mt5chart.js (waits for Charts so showView wraps last)
+(() => {
+  const load = () => { if (window.__anMt5Chart) return; const s = document.createElement('script'); s.src = './mt5chart.js?v=1'; document.body.appendChild(s); };
+  let n = 0; const w = setInterval(() => { n++; if (window.__anCharts || n > 80) { clearInterval(w); load(); } }, 50);
+})();

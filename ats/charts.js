@@ -1,4 +1,4 @@
-/* Deriv Analyzer · Charts (v5.12.9): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas overlay
+/* Deriv Analyzer · Charts (v5.12.10): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas overlay
  * (auto S/R zones from shared/core.js, swing Fib 61.8/78.6, break-and-retest markers, idea card). */
 (() => {
   'use strict';
@@ -45,6 +45,7 @@
   const mapOldTf = { '1m': 'M1', '5m': 'M5', '15m': 'M15', '1h': 'H1', '4h': 'H4', '1D': 'D1' };
   const _tf0 = localStorage.getItem('an.charts.tf') || 'M5';
   const S = { sym: null, name: '', sub: '', tf: mapOldTf[_tf0] || _tf0, ideas: localStorage.getItem('an.charts.ideas') !== '0', c: [], visible: false, pip: 2 };
+  const G = { p: null, md: null, vx: 0, pts: [], held: 0, reload: 0, resized: 0 };
   const light = () => (document.documentElement.dataset.theme || (document.body.classList.contains('theme-dark') ? 'dark' : (document.body.classList.contains('theme-light') ? 'light' : ''))) !== 'dark';
   const pal = () => light()
     ? { bg: '#ffffff', grid: '#ececec', axis: '#8a8a8a', up: '#26a69a', dn: '#ef5350', tag: '#26a69a', tagTx: '#fff', sup: '38,166,154', res: '239,83,80', fib: '#c88700', txt: '#222' }
@@ -234,7 +235,7 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
   /* ---------- data: candles + live ticks ---------- */
   let ws = null, gen = 0;
   function load() {
-    if (!S.visible || !S.sym) return; const my = ++gen; S.off = null; S.offR = 0; S.more = false; S.noMore = false; S.c = []; S.idea = null; draw();
+    if (!S.visible || !S.sym) return; if (G.p || G.held) { G.reload = 1; return; } const my = ++gen; S.off = null; S.offR = 0; S.more = false; S.noMore = false; S.c = []; S.idea = null; S.ylo = S.yhi = null; S._snapY = 1; draw();
     if (ws) try { ws.onclose = null; ws.close(); } catch (e) { }
     const w = ws = new WebSocket(WS);
     w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.sym, style: 'candles', granularity: gran(), count: histCount(false), end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.sym, subscribe: 1, req_id: 2 })); w.send(JSON.stringify({ time: 1, req_id: 3 })); };
@@ -243,12 +244,12 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
       if (m.candles && m.req_id === 4) { prepend(m.candles); }
       else if (m.candles) { S.c = aggregate(m.candles); S.pip = pipOf(m.candles); analyze(); draw(); }
       else if (m.tick && S.c.length) onTick(+m.tick.epoch, +m.tick.quote, m.tick.pip_size); };
-    w.onclose = () => { if (my === gen && S.visible) setTimeout(() => { if (my === gen && S.visible) load(); }, 3000); };
+    w.onclose = () => { if (my === gen && S.visible) setTimeout(() => { if (my === gen && S.visible) { if (G.p || G.held) G.reload = 1; else load(); } }, 3000); };
   }
   function prepend(cs) { S.more = false; const first = S.c.length ? S.c[0].epoch : Infinity;
     const add = aggregate(cs).filter(c => c.epoch < first);
-    if (!add.length) { S.noMore = true; return; } S.c = add.concat(S.c); analyze(); draw(); }
-  function loadMore() { if (S.more || S.noMore || !ws || ws.readyState !== 1 || !S.c.length) return; S.more = true;
+    if (!add.length) { S.noMore = true; return; } S.c = add.concat(S.c); analyze(); draw(); /* offR is from the right edge, so a left prepend does not jump the view */ }
+  function loadMore() { if (S.more || S.noMore || !ws || ws.readyState !== 1 || !S.c.length || G.p || G.held) return; S.more = true;
     ws.send(JSON.stringify({ ticks_history: S.sym, style: 'candles', granularity: gran(), count: histCount(true), end: S.c[0].epoch - 1, req_id: 4 })); setTimeout(() => { S.more = false; }, 8000); }
   function pipOf(cs) { let d = 2; for (const c of cs.slice(-20)) { const s = String(c.close); const i = s.indexOf('.'); if (i >= 0) d = Math.max(d, s.length - i - 1); } return Math.min(d, 5); }
   let lastAn = 0;
@@ -331,22 +332,62 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
     draw(); }, 1000);
 
   const cv = $('chCanvas'), wrap = $('chWrap');
-  let raf = 0; function draw() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; paint(); }); }
+  let cvsW = 0, cvsH = 0, cvsDpr = 0, ctx = null;
+  function sizeCanvas() {
+    const dpr = window.devicePixelRatio || 1, w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return null;
+    if (w !== cvsW || h !== cvsH || dpr !== cvsDpr || !ctx) {
+      cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr);
+      cv.style.width = w + 'px'; cv.style.height = h + 'px';
+      ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cvsW = w; cvsH = h; cvsDpr = dpr; G.resized = (G.resized || 0) + 1;
+    }
+    return { x: ctx, w, h, dpr };
+  }
+  let raf = 0;
+  function draw() { if (raf) return; raf = requestAnimationFrame(tick); }
+  function tick() {
+    raf = 0;
+    if (!G.p && !G.md && G.vx) {
+      const maxR = Math.max(0, S.c.length - 8);
+      S.offR = Math.max(0, Math.min(maxR, (S.offR || 0) + G.vx));
+      G.vx *= 0.92;
+      if (Math.abs(G.vx) < 0.002 || S.offR <= 0 || S.offR >= maxR) { G.vx = 0; if ((S.offR || 0) < 0.02) S.offR = 0; }
+    }
+    paint();
+    if (G.vx || S._yNeed) draw();
+  }
+  function flingFromPts() {
+    const pts = G.pts; if (!pts || pts.length < 2) return 0;
+    const b = pts[pts.length - 1]; let i = pts.length - 2;
+    while (i > 0 && b.t - pts[i].t < 80) i--;
+    const a = pts[i], dt = b.t - a.t;
+    if (dt < 16 || dt > 240) return 0;
+    const v = ((b.x - a.x) / dt) * 16.67 / (S.bw || 1);
+    return Math.abs(v) > 0.04 ? v : 0;
+  }
+  function notePt(x) { const t = performance.now(); G.pts.push({ t, x }); if (G.pts.length > 8) G.pts.shift(); }
   function paint() {
-    if (!S.visible) return; const dpr = window.devicePixelRatio || 1, w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
-    cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!S.visible) return;
+    const sz = sizeCanvas(); if (!sz) return; const { x, w, h } = sz;
     const P = pal(); x.fillStyle = P.bg; x.fillRect(0, 0, w, h);
     const pad = { l: 4, r: 68, t: 38, b: 22 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
     if (!S.bw) S.bw = Math.max(2, Math.min(22, pw / 90));
-    if (S.c.length < 2) { x.fillStyle = P.axis; x.font = '400 11px system-ui, sans-serif'; x.fillText('Loading…', pad.l + 8, pad.t + 20); return; }
-    const cw = S.bw, cnt = Math.max(12, Math.floor(pw / cw)), maxR = Math.max(0, S.c.length - 8); S.offR = Math.max(0, Math.min(maxR, S.offR || 0)); S.cnt = cnt;
-    const endI = S.c.length - Math.round(S.offR), cs = S.c.slice(Math.max(0, endI - cnt), endI), off = Math.max(0, endI - cnt), step = cw;
-    if (off < 20) loadMore(); $('chLive').hidden = S.offR < 1;
+    if (S.c.length < 2) { x.fillStyle = P.axis; x.font = '400 11px system-ui, sans-serif'; x.fillText('Loading…', pad.l + 8, pad.t + 20); S._yNeed = 0; return; }
+    const cw = S.bw, cnt = Math.max(12, pw / cw), maxR = Math.max(0, S.c.length - 8); S.offR = Math.max(0, Math.min(maxR, S.offR || 0)); S.cnt = cnt;
+    const endFrac = S.c.length - S.offR, startFrac = endFrac - cnt, step = cw;
+    const i0 = Math.max(0, Math.floor(startFrac)), i1 = Math.min(S.c.length, Math.ceil(endFrac));
+    const cs = S.c.slice(i0, i1), off = i0;
+    if (startFrac < 20) loadMore(); $('chLive').hidden = S.offR < 0.15;
     let lo = Infinity, hi = -Infinity; for (const c of cs) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
     const I = S.ideas && S.idea; if (I && I.fib) { [I.fib.r618, I.fib.r786].forEach(v => { if (v > lo - (hi - lo) * 0.3 && v < hi + (hi - lo) * 0.3) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); }
     const sp = (hi - lo) || 1; lo -= sp * 0.08; hi += sp * 0.08;
+    if (S.ylo == null || S.yhi == null || S._snapY) { S.ylo = lo; S.yhi = hi; S._snapY = 0; }
+    else { const k = 0.22; S.ylo += (lo - S.ylo) * k; S.yhi += (hi - S.yhi) * k; }
+    S._yNeed = Math.abs(S.ylo - lo) + Math.abs(S.yhi - hi) > (hi - lo) * 0.001;
+    lo = S.ylo; hi = S.yhi;
     if (S.ys && S.ys !== 1) { const mid = (lo + hi) / 2, half = (hi - lo) / 2 * S.ys; lo = mid - half; hi = mid + half; }
-    const Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + (i + 0.5) * step;
+    const Y = v => pad.t + (hi - v) / (hi - lo) * ph, X = i => pad.l + (i0 + i - startFrac + 0.5) * step;
     x.strokeStyle = P.grid; x.lineWidth = 1; x.setLineDash([1, 3]); x.fillStyle = P.axis; x.font = '400 10px system-ui, sans-serif'; x.textAlign = 'left';
     const ticks = niceTicks(lo, hi, 10);
     let lastLy = -99; const seen = new Set();
@@ -381,7 +422,7 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
     }
     const bw = Math.max(0.8, Math.min(10, step * 0.55));
     cs.forEach((c, i) => {
-      const up = c.close >= c.open, cx = Math.round(X(i)) + 0.5, col = up ? P.up : P.dn;
+      const up = c.close >= c.open, cx = X(i), col = up ? P.up : P.dn;
       x.strokeStyle = col; x.lineWidth = 1; x.beginPath(); x.moveTo(cx, Y(c.high)); x.lineTo(cx, Y(c.low)); x.stroke();
       x.fillStyle = col;
       const y1 = Y(Math.max(c.open, c.close)), y2 = Y(Math.min(c.open, c.close)), bh = Math.max(1, y2 - y1);
@@ -400,42 +441,46 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
     x.fillStyle = P.tag; x.fillRect(w - pad.r, ty, tw, th);
     x.fillStyle = P.tagTx; x.font = '600 10.5px system-ui, sans-serif'; x.textAlign = 'left'; x.fillText(fx(lc), w - pad.r + 5, ty + 12);
     if (hasCd) { x.font = '500 9.5px system-ui, sans-serif'; x.fillText(fmtLeft(left()), w - pad.r + 5, ty + 24); S.cd = fmtLeft(left()); }
+    if (S._trace) { const idx = (S._traceIdx != null) ? S._traceIdx : Math.min(S.c.length - 1, Math.max(0, Math.floor(endFrac - 1))); S._trace.push({ t: performance.now(), offR: S.offR, bw: S.bw, startFrac, endFrac, xFixed: X(idx - i0), idx, ylo: lo, yhi: hi, n: S.c.length, resized: G.resized || 0 }); }
   }
 
   S.bw = +localStorage.getItem('an.charts.bw') || 0;
   const clampBw = v => Math.max(2, Math.min(22, v));
-  const G = { p: null };
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
-  function zoomAt(nbw, cx) {
-    const r = cv.getBoundingClientRect(), pw = r.width - 76, fromR = Math.max(0, (pw - (cx - r.left - 4)) / S.bw);
-    const nb = clampBw(nbw); S.offR = Math.max(0, (S.offR || 0) + fromR - fromR * S.bw / nb); if ((S.offR || 0) < 0.5) S.offR = 0; S.bw = nb; draw();
+  function zoomAt(nbw, cx, fromBw, fromOff) {
+    const r = cv.getBoundingClientRect(), pw = r.width - 72;
+    const bw0 = fromBw != null ? fromBw : S.bw, off0 = fromOff != null ? fromOff : (S.offR || 0);
+    const fromR = Math.max(0, (pw - (cx - r.left - 4)) / bw0);
+    const nb = clampBw(nbw); S.offR = Math.max(0, off0 + fromR - fromR * bw0 / nb); S.bw = nb; draw();
   }
   S.ys = 1;
   const onAxis = X => { const r = cv.getBoundingClientRect(); return X - r.left > r.width - 68; };
   cv.addEventListener('touchstart', e => {
-    const tch = e.touches;
-    if (tch.length === 2) G.p = { mode: 'pinch', d: dist(tch), bw: S.bw, cx: (tch[0].clientX + tch[1].clientX) / 2, offR: S.offR || 0 };
+    const tch = e.touches; G.held = 1; G.vx = 0; G.pts = [];
+    if (tch.length === 2) G.p = { mode: 'pinch', d: dist(tch), bw: S.bw, offR: S.offR || 0 };
     else if (tch.length === 1 && onAxis(tch[0].clientX)) G.p = { mode: 'yscale', y: tch[0].clientY, ys: S.ys, moved: 0, t0: Date.now(), axis: 1 };
-    else if (tch.length === 1) G.p = { mode: 'pan', x: tch[0].clientX, offR: S.offR || 0, moved: 0, t0: Date.now() };
+    else if (tch.length === 1) { G.p = { mode: 'pan', x: tch[0].clientX, offR: S.offR || 0, moved: 0, t0: Date.now() }; notePt(tch[0].clientX); }
     e.preventDefault();
   }, { passive: false });
   cv.addEventListener('touchmove', e => { const tch = e.touches; if (!G.p) return; e.preventDefault();
-    if (G.p.mode === 'pinch' && tch.length === 2) { S.offR = G.p.offR; S.bw = G.p.bw; zoomAt(G.p.bw * dist(tch) / G.p.d, G.p.cx); }
+    if (G.p.mode === 'pinch' && tch.length === 2) { const cx = (tch[0].clientX + tch[1].clientX) / 2; zoomAt(G.p.bw * dist(tch) / G.p.d, cx, G.p.bw, G.p.offR); }
     else if (G.p.mode === 'yscale' && tch.length === 1) { const dy = tch[0].clientY - G.p.y; G.p.moved = Math.max(G.p.moved, Math.abs(dy)); S.ys = Math.max(0.15, Math.min(8, G.p.ys * Math.exp(dy / 160))); draw(); }
-    else if (G.p.mode === 'pan' && tch.length === 1) { const dx = tch[0].clientX - G.p.x; G.p.moved = Math.max(G.p.moved, Math.abs(dx)); S.offR = Math.max(0, G.p.offR + dx / S.bw); draw(); }
+    else if (G.p.mode === 'pan' && tch.length === 1) { const dx = tch[0].clientX - G.p.x; G.p.moved = Math.max(G.p.moved, Math.abs(dx)); S.offR = Math.max(0, G.p.offR + dx / S.bw); notePt(tch[0].clientX); draw(); }
   }, { passive: false });
   let lastTap = 0;
-  cv.addEventListener('touchend', e => { const p0 = G.p; if (e.touches.length) { if (e.touches.length === 1) G.p = { mode: 'pan', x: e.touches[0].clientX, offR: S.offR || 0, moved: 9, t0: 0 }; return; }
-    G.p = null; localStorage.setItem('an.charts.bw', String(Math.round(S.bw * 10) / 10));
-    if (p0 && (p0.mode === 'pan' || p0.mode === 'yscale') && p0.moved < 6 && Date.now() - p0.t0 < 300) { const now = Date.now(); if (now - lastTap < 320) { if (p0.axis) { S.ys = 1; draw(); } else toLive(); lastTap = 0; } else lastTap = now; }
-    if ((S.offR || 0) < 0.5) S.offR = 0; draw(); });
+  cv.addEventListener('touchend', e => { const p0 = G.p; if (e.touches.length) { if (e.touches.length === 1) { G.p = { mode: 'pan', x: e.touches[0].clientX, offR: S.offR || 0, moved: 9, t0: 0 }; G.pts = []; notePt(e.touches[0].clientX); } return; }
+    G.p = null; G.held = 0; localStorage.setItem('an.charts.bw', String(Math.round(S.bw * 10) / 10));
+    if (p0 && (p0.mode === 'pan' || p0.mode === 'yscale') && p0.moved < 6 && Date.now() - p0.t0 < 300) { const now = Date.now(); if (now - lastTap < 320) { if (p0.axis) { S.ys = 1; S._snapY = 1; G.vx = 0; draw(); } else toLive(); lastTap = 0; } else lastTap = now; }
+    else if (p0 && p0.mode === 'pan') G.vx = flingFromPts();
+    if (G.reload) { G.reload = 0; load(); }
+    draw(); });
   cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) zoomAt(S.bw * (e.deltaY < 0 ? 1.12 : 0.89), e.clientX); else { S.offR = Math.max(0, (S.offR || 0) - e.deltaX / S.bw); draw(); } }, { passive: false });
-  let md = null; cv.addEventListener('mousedown', e => { md = { x: e.clientX, y: e.clientY, offR: S.offR || 0, ys: S.ys, axis: onAxis(e.clientX) }; });
-  window.addEventListener('mousemove', e => { if (!md) return; if (md.axis) S.ys = Math.max(0.15, Math.min(8, md.ys * Math.exp((e.clientY - md.y) / 160))); else S.offR = Math.max(0, md.offR + (e.clientX - md.x) / S.bw); draw(); });
-  window.addEventListener('mouseup', () => { md = null; });
-  cv.addEventListener('dblclick', e => { if (onAxis(e.clientX)) { S.ys = 1; draw(); } else toLive(); });
+  let md = null; cv.addEventListener('mousedown', e => { md = { x: e.clientX, y: e.clientY, offR: S.offR || 0, ys: S.ys, axis: onAxis(e.clientX) }; G.md = md; G.held = 1; G.vx = 0; G.pts = []; notePt(e.clientX); });
+  window.addEventListener('mousemove', e => { if (!md) return; if (md.axis) S.ys = Math.max(0.15, Math.min(8, md.ys * Math.exp((e.clientY - md.y) / 160))); else { S.offR = Math.max(0, md.offR + (e.clientX - md.x) / S.bw); notePt(e.clientX); } draw(); });
+  window.addEventListener('mouseup', () => { if (md && !md.axis) G.vx = flingFromPts(); md = null; G.md = null; G.held = 0; if (G.reload) { G.reload = 0; load(); } draw(); });
+  cv.addEventListener('dblclick', e => { if (onAxis(e.clientX)) { S.ys = 1; S._snapY = 1; draw(); } else toLive(); });
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => wrap.addEventListener(n, e => e.preventDefault(), { passive: false }));
-  function toLive() { S.offR = 0; S.ys = 1; draw(); }
+  function toLive() { S.offR = 0; S.ys = 1; G.vx = 0; S._snapY = 1; draw(); }
   $('chLive').addEventListener('click', toLive);
   window.addEventListener('resize', draw);
   window.addEventListener('orientationchange', () => setTimeout(draw, 80));
@@ -443,8 +488,8 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible && (!ws || ws.readyState > 1)) load(); });
   syncUI();
-  const VER = '5.12.9', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.10', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(ms => setTimeout(setV, ms));
-  window.AnalyzerCharts = { show: showCharts, state: S, setMarket };
+  window.AnalyzerCharts = { show: showCharts, state: S, setMarket, draw, zoomAt, G, prepend };
 })();

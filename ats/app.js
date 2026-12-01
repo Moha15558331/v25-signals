@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.24.15';
+const APP_VER = '4.25.1';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.24.15';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=55', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=87', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -620,8 +620,8 @@ function renderSettings() { const st = R.st, el = $('setBody');
     el.innerHTML = `
     <section class="card"><div class="card-h"><h3>Bots</h3></div>${BOTS.map(b => `<button type="button" class="row link-row" data-bot="${b.id}"><div class="l"><b>${esc(b.name)}</b><small data-sub="${b.id}"></small></div>${I.chev}</button>`).join('')}<button type="button" class="row link-row" data-go2="mt5"><div class="l"><b>MT5</b><small>Expert advisor</small></div>${I.chev}</button></section>
     <section class="card"><div class="card-h"><h3>Account</h3></div><div class="row"><div class="l"><b>${rl ? 'Real account' : 'Demo account'}</b><small id="setAcct"></small></div><button type="button" class="link" id="openAcct">Switch</button></div></section>
-    ${rl ? '' : `<section class="card"><div class="card-h"><h3>Sim balance</h3></div>
-      <div class="row"><div class="l"><b>Sim balance</b></div><label class="switch"><input type="checkbox" id="simOn"${sim.on ? ' checked' : ''}><span></span></label></div>
+    ${rl ? '' : `<section class="card"><div class="card-h"><h3>ATS sim</h3></div>
+      <div class="row"><div class="l"><b>ATS sim</b></div><label class="switch"><input type="checkbox" id="simOn"${sim.on ? ' checked' : ''}><span></span></label></div>
       ${sim.on ? `<div class="row"><div class="l"><b>Start</b></div><div class="seg" id="simAmt">${[10, 50].map(v => `<button type="button" data-sim="${v}" class="${+sim.start === v ? 'on' : ''}">$${v}</button>`).join('')}<button type="button" data-sim="custom" class="${+sim.start !== 10 && +sim.start !== 50 ? 'on' : ''}">Custom</button></div></div>
       ${+sim.start !== 10 && +sim.start !== 50 ? `<div class="row"><div class="l"><b>Amount</b></div><span class="inp"><i>$</i><input type="text" inputmode="decimal" id="simIn" value="${esc(sim.start)}"></span></div>` : ''}
       <div class="row"><div class="l"><b>Reset sim</b></div><button type="button" class="link" id="simReset">Reset</button></div>` : ''}</section>`}
@@ -663,7 +663,7 @@ function renderSettings() { const st = R.st, el = $('setBody');
       try { await R.simSet({ on: true, start: +b.dataset.sim }); } catch (e) { errToast(e); } setSig = ''; renderSettings();
     });
     if (q('simIn')) q('simIn').onchange = async () => { const v = +String(q('simIn').value).replace(',', '.'); if (!(v >= 0.35 && v <= 10000)) { setSig = ''; renderSettings(); return; } try { await R.simSet({ on: true, start: v }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
-    if (q('simReset')) q('simReset').onclick = async () => { if (!(await ask({ title: 'Reset sim?', text: 'The sim balance goes back to the start amount. The Deriv demo is not changed.', ok: 'Reset' }))) return; try { await R.simReset(); toast({ level: 'info', title: 'Sim reset' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
+    if (q('simReset')) q('simReset').onclick = async () => { if (!(await ask({ title: 'Reset ATS sim?', text: 'The ATS sim goes back to the start amount. The MT5 sim and the Deriv demo are not changed.', ok: 'Reset' }))) return; try { await R.simReset(); toast({ level: 'info', title: 'ATS sim reset' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
     q('capOn').onchange = async () => { try { await R.realCap(q('capOn').checked ? 10 : 0, false); toast({ level: 'info', title: q('capOn').checked ? 'Lifetime cap on' : 'Lifetime cap off' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
     if (q('capIn')) q('capIn').onchange = async () => { const v = +String(q('capIn').value).replace(',', '.'); if (!(v >= 1)) { setSig = ''; renderSettings(); return; } const up = v > +real.lifetime_cap;
       if (up && !(await ask({ title: 'Raise the lifetime cap?', text: `Allow up to ${money(v)} of total real losses.`, ok: 'Raise' }))) { setSig = ''; renderSettings(); return; }

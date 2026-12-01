@@ -100,8 +100,12 @@ function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
   const ac = d.account || {}, real = ac.mode === 'real', sw_ = !!ac.switching;
   const slot = (real ? ac.real : ac.demo) || {};
   const accLabel = (slot.login && slot.server) ? (slot.login + ' · ' + slot.server) : (slot.login || slot.server || a.server || '');
-  put('m5Acc', `<section class="card acct-card${real ? ' is-real' : ''}"><div class="card-h"><h3>Account</h3><span class="muted">${sw_ ? 'Switching…' : esc(accLabel)}</span></div>
-    <div class="seg acct"><button type="button" data-acct="demo" class="${real ? '' : 'on'}"${sw_ || M.busy ? ' disabled' : ''}>Demo</button><button type="button" data-acct="real" class="${real ? 'on real' : ''}"${sw_ || M.busy || !ac.real_available ? ' disabled' : ''}>Real</button></div></section>`);
+  const msim = d.mt5_sim || {};
+  const simPill = (msim.on && msim.balance != null) ? `<span class="acct-pill"><span class="badge">SIM</span><span class="acct-bal">${money(msim.balance)}</span></span>` : `<span class="muted">${sw_ ? 'Switching…' : esc(accLabel)}</span>`;
+  const accPill = `<div class="acct-pill" style="margin-top:10px;width:max-content;margin-left:0"><span class="badge${real ? ' real' : ''}">${real ? 'REAL' : 'DEMO'}</span><span class="acct-bal">${a.balance != null ? money(a.balance) : '—'}</span></div>`;
+  put('m5Acc', `<section class="card acct-card${real ? ' is-real' : ''}"><div class="card-h"><h3>Account</h3>${simPill}</div>
+    <div class="seg acct"><button type="button" data-acct="demo" class="${real ? '' : 'on'}"${sw_ || M.busy ? ' disabled' : ''}>Demo</button><button type="button" data-acct="real" class="${real ? 'on real' : ''}"${sw_ || M.busy || !ac.real_available ? ' disabled' : ''}>Real</button></div>
+    ${accPill}${sw_ || !(msim.on && msim.balance != null) ? '' : (accLabel ? `<p class="muted small">${esc(accLabel)}</p>` : '')}</section>`);
   put('m5Pos', p ? `<section class="card"><div class="card-h"><h3>Open trade</h3><span class="chip ${p.dir === 'up' ? 'ok' : 'bad'}">${p.dir === 'up' ? 'Buy' : 'Sell'} ${esc(p.lots)} lot</span></div>
       <div class="big ${cls(p.profit)}">${money(p.profit, true)}</div><p class="muted small">${esc(p.comment || '')} · opened ${tm(p.opened)} · ${dur(Date.now() / 1000 - p.opened)}</p>
       <div class="kv"><span>Entry → now</span><b>${(+p.open).toFixed(2)} → ${(+p.price).toFixed(2)}</b></div><div class="kv"><span>Take profit / stop loss</span><b><span class="up">${money(p.tp_usd, true)}</span> / <span class="dn">${money(-p.sl_usd)}</span></b></div>

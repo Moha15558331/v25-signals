@@ -74,6 +74,8 @@ const R = {
   realCap(cap, confirm) { return this.act('POST', '/api/real', { lifetime_cap: cap, confirm: confirm ? true : undefined }); },
   simSet(body) { return this.act('POST', '/api/sim', body); },
   simReset() { return this.act('POST', '/api/sim/reset'); },
+  simMt5Set(body) { return this.act('POST', '/api/sim/mt5', body); },
+  simMt5Reset() { return this.act('POST', '/api/sim/mt5/reset'); },
   resetDemo() { return this.act('POST', '/api/demo/reset'); },
   resetToday() { return this.act('POST', '/api/day/reset'); },
   clearHistory() { return this.act('POST', '/api/history/clear'); },

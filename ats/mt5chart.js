@@ -1,4 +1,4 @@
-/* Deriv ATS · MT5 chart (v5.12.10): taller plot (~65dvh), toolbar ideas icon, symbol picker, sliding M1–MN bar. */
+/* Deriv ATS · MT5 chart (v5.12.11): taller plot (~65dvh), toolbar ideas icon, symbol picker, sliding M1–MN bar. */
 (() => {
   'use strict';
   if (window.__anMt5Chart) return; window.__anMt5Chart = 1;
@@ -83,6 +83,7 @@
   }
   const host = $('m5cHost');
   host.innerHTML = `
+    <div class="m5c-frame">
     <div class="m5c-tfslot" id="m5cTfSlot">
       <div class="m5c-tfmain">
         <div class="m5c-tools"><button type="button" class="m5c-tftop" id="m5cTfTop" aria-label="Timeframe">M5</button></div>
@@ -100,26 +101,23 @@
       <div class="m5c-pop" id="m5cPop" hidden></div>
       <div class="m5c-ask" id="m5cAsk" hidden></div>
       <div class="m5c-idea" id="m5cIdea" hidden></div>
+    </div>
     </div>`;
   const st = document.createElement('style');
   st.textContent = `
-#m5cHost{margin:0 calc(-1 * var(--pad,16px)) 12px;position:relative;display:flex;flex-direction:column;height:65dvh;min-height:280px}
-.m5c-tfslot{flex:none;display:flex;align-items:center;height:40px;background:#000;overflow:hidden}
+#m5cHost{margin:0 0 12px;position:relative;display:flex;flex-direction:column;height:65dvh;min-height:280px}
+.m5c-frame{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--s1,var(--bg2,var(--bg)));border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0 7px 7px;box-sizing:border-box}
+.m5c-tfslot{flex:none;display:flex;align-items:center;height:40px;background:transparent;overflow:hidden}
 .m5c-tfmain{flex:1;min-width:0;position:relative;height:40px;overflow:hidden}
-.m5c-tools{height:40px;display:flex;align-items:center;padding:0 12px;background:#000;position:relative;z-index:2}
-html[data-theme=light] .m5c-tools,body.theme-light .m5c-tools{background:#fff}
-.m5c-tftop{border:0;background:none;padding:0;margin:0;font:400 18px/1 system-ui,-apple-system,sans-serif;color:#fff;cursor:pointer}
-html[data-theme=light] .m5c-tftop,body.theme-light .m5c-tftop{color:#111}
-html[data-theme=light] .m5c-tfslot,body.theme-light .m5c-tfslot{background:#fff}
-.m5c-tfrow{position:absolute;left:0;right:0;top:0;height:40px;z-index:7;display:flex;align-items:center;justify-content:space-around;padding:0 4px;background:#000;transform:translateY(-110%);transition:transform .22s ease;pointer-events:none}
-html[data-theme=light] .m5c-tfrow,body.theme-light .m5c-tfrow{background:#fff}
+.m5c-tools{height:40px;display:flex;align-items:center;padding:0 4px 0 8px;background:transparent;position:relative;z-index:2}
+.m5c-tftop{border:0;background:none;padding:0;margin:0;font:400 18px/1 system-ui,-apple-system,sans-serif;color:var(--tx,var(--text,#e8edf5));cursor:pointer}
+.m5c-tfrow{position:absolute;left:0;right:0;top:0;height:40px;z-index:7;display:flex;align-items:center;justify-content:space-around;padding:0 4px;background:var(--s1,var(--bg2,var(--bg)));transform:translateY(-110%);transition:transform .22s ease;pointer-events:none}
 .m5c-tfrow.open{transform:translateY(0);pointer-events:auto}
-.m5c-tfrow button{border:0;background:none;padding:6px 1px;font:400 16px/1 system-ui,-apple-system,sans-serif;color:#fff;cursor:pointer;min-width:0}
-html[data-theme=light] .m5c-tfrow button,body.theme-light .m5c-tfrow button{color:#111}
+.m5c-tfrow button{border:0;background:none;padding:6px 1px;font:400 16px/1 system-ui,-apple-system,sans-serif;color:var(--tx,var(--text,#e8edf5));cursor:pointer;min-width:0}
 .m5c-tfrow button.on{color:#1a5cd6;font-weight:500}
 html[data-theme=light] .m5c-tfrow button.on,body.theme-light .m5c-tfrow button.on{color:#1a5cd6}
 html[data-theme=dark] .m5c-tfrow button.on,body.theme-dark .m5c-tfrow button.on{color:#2b6bff}
-.m5c-wrap{position:relative;flex:1;min-height:0;height:auto;background:#fff;overflow:hidden;touch-action:none;border:0}
+.m5c-wrap{position:relative;flex:1;min-height:0;height:auto;background:#fff;overflow:hidden;touch-action:none;border:0;border-radius:8px}
 html[data-theme=dark] .m5c-wrap,body.theme-dark .m5c-wrap{background:#000}
 .m5c-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .m5c-head{position:absolute;left:8px;top:6px;z-index:3;max-width:70%;pointer-events:none;text-align:left}
@@ -127,9 +125,8 @@ html[data-theme=dark] .m5c-wrap,body.theme-dark .m5c-wrap{background:#000}
 html[data-theme=dark] .m5c-sym,body.theme-dark .m5c-sym{color:#9e9e9e}
 .m5c-sym i{font-style:normal;font-size:9px;opacity:.8}.m5c-sym b{font-weight:700;color:inherit;margin-left:2px}
 .m5c-sub{margin-top:1px;font:400 10px/1.3 system-ui,-apple-system,sans-serif;color:#9e9e9e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.m5c-bulb{flex:none;position:relative;top:auto;right:auto;z-index:8;width:40px;height:40px;border:0;background:none;color:#9e9e9e;display:grid;place-items:center;cursor:pointer;padding:0}
+.m5c-bulb{flex:none;position:relative;top:auto;right:auto;z-index:8;width:40px;height:40px;border:0;background:none;color:var(--tx2,var(--muted,#9e9e9e));display:grid;place-items:center;cursor:pointer;padding:0}
 .m5c-bulb.on{color:#1a5cd6}
-html[data-theme=light] .m5c-bulb,body.theme-light .m5c-bulb{color:#6b6b6b}
 html[data-theme=light] .m5c-bulb.on,body.theme-light .m5c-bulb.on{color:#1a5cd6}
 html[data-theme=dark] .m5c-bulb.on,body.theme-dark .m5c-bulb.on{color:#2b6bff}
 .m5c-live{position:absolute;right:78px;bottom:26px;z-index:3;width:26px;height:26px;border-radius:50%;border:1px solid var(--line,rgba(0,0,0,.12));background:rgba(255,255,255,.9);color:#333;display:grid;place-items:center;cursor:pointer}
@@ -703,7 +700,7 @@ html[data-theme=light] .m5c-idea,body.theme-light .m5c-idea{background:rgba(255,
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { if (!ws || ws.readyState > 1) load(); poll(true); } });
   syncUI();
 
-  const VER = '5.12.10', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.11', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerMt5Chart = { show: start, hide: stop, state: S, setMarket, draw, zoomAt, G, prepend };

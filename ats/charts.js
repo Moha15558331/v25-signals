@@ -1,4 +1,4 @@
-/* Deriv Analyzer · Charts (v5.12.10): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas overlay
+/* Deriv Analyzer · Charts (v5.12.11): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas overlay
  * (auto S/R zones from shared/core.js, swing Fib 61.8/78.6, break-and-retest markers, idea card). */
 (() => {
   'use strict';
@@ -87,6 +87,7 @@
   const view = document.createElement('div'); view.className = 'view'; view.id = 'viewCharts'; view.hidden = true;
   view.innerHTML = `
     <div class="page-head"><button type="button" class="menu-btn" id="menuBtnCharts" aria-label="Open menu">☰</button><h1 class="page-title"><span>Deriv</span> Charts</h1></div>
+    <div class="ch-frame">
     <div class="ch-tfslot" id="chTfSlot">
       <div class="ch-tfmain">
         <div class="ch-tools"><button type="button" class="ch-tftop" id="chTfTop" aria-label="Timeframe">M5</button></div>
@@ -103,42 +104,38 @@
       <button type="button" class="ch-live" id="chLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       <div class="ch-pop" id="chPop" hidden></div>
       <div class="ch-idea" id="chIdea" hidden></div>
+    </div>
     </div>`;
   anchor.parentNode.insertBefore(view, anchor.nextSibling);
   const st = document.createElement('style');
   st.textContent = `
 body.charts-full{padding:0!important;margin:0;overflow:hidden}
 body.charts-full .container{max-width:none;width:100%;margin:0;padding:0}
-#viewCharts{display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box;overflow:hidden;background:#000}
-body.theme-light #viewCharts,html[data-theme=light] #viewCharts{background:#fff}
+#viewCharts{display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box;overflow:hidden;background:var(--bg,#0a0e17)}
+body.theme-light #viewCharts,html[data-theme=light] #viewCharts{background:var(--bg,#eef1f6)}
 #viewCharts .page-head{flex:none;margin:0;padding:4px 16px 4px 10px;min-height:48px;padding-right:128px;box-sizing:border-box}
+.ch-frame{flex:1;min-height:0;display:flex;flex-direction:column;margin:0 6px 6px;padding:0 7px 7px;box-sizing:border-box;background:var(--s1,var(--bg2,var(--bg)));border:1px solid var(--line);border-radius:12px;overflow:hidden}
 #viewCharts .page-title{margin:0;color:var(--text)!important;font-size:20px}
 #viewCharts .page-title span{color:#ff3b5c}
-.ch-tfslot{flex:none;display:flex;align-items:center;height:40px;background:#000;margin:0;overflow:hidden}
+.ch-tfslot{flex:none;display:flex;align-items:center;height:40px;background:transparent;margin:0;overflow:hidden}
 .ch-tfmain{flex:1;min-width:0;position:relative;height:40px;overflow:hidden}
-body.theme-light .ch-tfslot,html[data-theme=light] .ch-tfslot{background:#fff}
-.ch-tools{height:40px;display:flex;align-items:center;padding:0 12px;background:#000;position:relative;z-index:2}
-body.theme-light .ch-tools,html[data-theme=light] .ch-tools{background:#fff}
-.ch-tftop{border:0;background:none;padding:0;margin:0;font:400 18px/1 system-ui,-apple-system,sans-serif;color:#fff;cursor:pointer}
-body.theme-light .ch-tftop,html[data-theme=light] .ch-tftop{color:#111}
-.ch-tfrow{position:absolute;left:0;right:0;top:0;height:40px;z-index:7;display:flex;align-items:center;justify-content:space-around;padding:0 4px;background:#000;transform:translateY(-110%);transition:transform .22s ease;pointer-events:none}
-body.theme-light .ch-tfrow,html[data-theme=light] .ch-tfrow{background:#fff}
+.ch-tools{height:40px;display:flex;align-items:center;padding:0 4px 0 8px;background:transparent;position:relative;z-index:2}
+.ch-tftop{border:0;background:none;padding:0;margin:0;font:400 18px/1 system-ui,-apple-system,sans-serif;color:var(--tx,var(--text,#e8edf5));cursor:pointer}
+.ch-tfrow{position:absolute;left:0;right:0;top:0;height:40px;z-index:7;display:flex;align-items:center;justify-content:space-around;padding:0 4px;background:var(--s1,var(--bg2,var(--bg)));transform:translateY(-110%);transition:transform .22s ease;pointer-events:none}
 .ch-tfrow.open{transform:translateY(0);pointer-events:auto}
-.ch-tfrow button{border:0;background:none;padding:6px 1px;font:400 16px/1 system-ui,-apple-system,sans-serif;color:#fff;cursor:pointer;min-width:0}
-body.theme-light .ch-tfrow button,html[data-theme=light] .ch-tfrow button{color:#111}
+.ch-tfrow button{border:0;background:none;padding:6px 1px;font:400 16px/1 system-ui,-apple-system,sans-serif;color:var(--tx,var(--text,#e8edf5));cursor:pointer;min-width:0}
 .ch-tfrow button.on{color:#1a5cd6;font-weight:500}
 body.theme-light .ch-tfrow button.on,html[data-theme=light] .ch-tfrow button.on{color:#1a5cd6}
 html[data-theme=dark] .ch-tfrow button.on,body.theme-dark .ch-tfrow button.on{color:#2b6bff}
-.ch-wrap{position:relative;flex:1;min-height:0;height:auto;width:100%;background:#000;margin:0;overflow:hidden;touch-action:none;border:0;border-radius:0}
+.ch-wrap{position:relative;flex:1;min-height:0;height:auto;width:100%;background:#000;margin:0;overflow:hidden;touch-action:none;border:0;border-radius:8px}
 body.theme-light .ch-wrap,html[data-theme=light] .ch-wrap{background:#fff}
 .ch-wrap canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .ch-head{position:absolute;left:8px;top:6px;right:72px;z-index:3;pointer-events:none}
 .ch-sym{pointer-events:auto;border:0;background:none;padding:0;margin:0;color:#757575;font:600 11.5px/1.25 system-ui,-apple-system,sans-serif;display:flex;align-items:center;gap:4px;cursor:pointer;text-align:left}
 .ch-sym span{color:#9e9e9e;font-weight:600}.ch-sym i{font-style:normal;font-size:9px;color:#9e9e9e}.ch-sym b{font-weight:700;color:#9e9e9e}
 .ch-sub{margin-top:1px;font:400 10px/1.3 system-ui,-apple-system,sans-serif;color:#9e9e9e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ch-bulb{flex:none;position:relative;top:auto;right:auto;z-index:8;width:40px;height:40px;border:0;background:none;color:#9e9e9e;display:grid;place-items:center;cursor:pointer;padding:0}
+.ch-bulb{flex:none;position:relative;top:auto;right:auto;z-index:8;width:40px;height:40px;border:0;background:none;color:var(--tx2,var(--muted,#9e9e9e));display:grid;place-items:center;cursor:pointer;padding:0}
 .ch-bulb.on{color:#1a5cd6}
-body.theme-light .ch-bulb,html[data-theme=light] .ch-bulb{color:#6b6b6b}
 body.theme-light .ch-bulb.on,html[data-theme=light] .ch-bulb.on{color:#1a5cd6}
 html[data-theme=dark] .ch-bulb.on,body.theme-dark .ch-bulb.on{color:#2b6bff}
 .ch-live{position:absolute;right:76px;bottom:28px;z-index:3;width:28px;height:28px;border-radius:50%;border:1px solid #333;background:rgba(20,20,20,.9);color:#eee;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
@@ -488,7 +485,7 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible && (!ws || ws.readyState > 1)) load(); });
   syncUI();
-  const VER = '5.12.10', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.11', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(ms => setTimeout(setV, ms));
   window.AnalyzerCharts = { show: showCharts, state: S, setMarket, draw, zoomAt, G, prepend };

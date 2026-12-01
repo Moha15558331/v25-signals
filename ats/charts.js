@@ -1,4 +1,4 @@
-/* Deriv Analyzer · Charts (v5.12.11): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas overlay
+/* Deriv Analyzer · Charts (v5.12.12): MT5-style plot (teal/salmon candles, auto-fit, market picker, sliding M1–MN timeframe bar), pinch/pan, countdown, ideas card below the frame
  * (auto S/R zones from shared/core.js, swing Fib 61.8/78.6, break-and-retest markers, idea card). */
 (() => {
   'use strict';
@@ -103,9 +103,9 @@
       </div>
       <button type="button" class="ch-live" id="chLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       <div class="ch-pop" id="chPop" hidden></div>
-      <div class="ch-idea" id="chIdea" hidden></div>
     </div>
-    </div>`;
+    </div>
+    <div class="ch-idea" id="chIdea" hidden></div>`;
   anchor.parentNode.insertBefore(view, anchor.nextSibling);
   const st = document.createElement('style');
   st.textContent = `
@@ -147,11 +147,13 @@ body.theme-light .ch-pop,html[data-theme=light] .ch-pop{background:#fff;border-c
 .ch-pop button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 16px;border-radius:0;font:400 15px/1.3 system-ui,-apple-system,sans-serif;color:#1a5cd6;cursor:pointer}
 html[data-theme=dark] .ch-pop button,body.theme-dark .ch-pop button{color:#2b6bff}
 .ch-pop button.on{background:transparent;font-weight:600}
-.ch-idea{position:absolute;left:8px;right:76px;bottom:28px;z-index:4;margin:0;max-height:42%;overflow:auto;background:rgba(12,12,12,.92);border:1px solid #333;border-radius:10px;padding:8px 10px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,255,255,.94);border-color:#ddd}
-.ch-idea .h{font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px}
-.ch-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--text2);font-variant-numeric:tabular-nums}.ch-idea .r:first-of-type{border-top:0}
-.ch-idea .r b{font-weight:700;color:var(--text)}.ch-idea .s{color:var(--green,#26a69a)}.ch-idea .x{color:var(--red,#ef5350)}.ch-idea .g{color:var(--ap-gold,#d97706)}
+.ch-idea{flex:none;position:relative;left:auto;right:auto;bottom:auto;z-index:auto;margin:0 6px 6px;max-height:min(28vh,220px);overflow:auto;background:var(--s1,var(--bg2,var(--bg)));border:1px solid var(--line);border-radius:12px;padding:8px 12px;box-sizing:border-box;-webkit-overflow-scrolling:touch}
+.ch-idea[hidden]{display:none!important}
+.ch-idea .h{font-size:12.5px;font-weight:700;color:var(--tx,var(--text));margin:0 0 4px;line-height:1.35}
+.ch-idea .r{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid var(--line);font-size:11.5px;color:var(--tx2,var(--text2),var(--muted,#7a8ba3));font-variant-numeric:tabular-nums;line-height:1.3}
+.ch-idea .r b{font-weight:700;color:var(--tx,var(--text))}
+.ch-idea .s{color:var(--up,var(--green,#26a69a))}.ch-idea .x{color:var(--dn,var(--red,#ef5350))}.ch-idea .g{color:var(--gold,var(--ap-gold,#d97706))}
+html.is-real .ch-idea .h,html.is-real .ch-idea .g{color:var(--gold,#fbbf24)}
 `;
   document.head.appendChild(st);
 
@@ -227,7 +229,7 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
     S.tf = b.dataset.tf; localStorage.setItem('an.charts.tf', S.tf); syncUI(); closeTf(); load();
   });
   document.addEventListener('click', e => { if (!e.target.closest('#chPop,#chSymBtn,#chTfRow,#chTfTop')) { closePop(); closeTf(); } });
-  $('chBulb').addEventListener('click', () => { S.ideas = !S.ideas; localStorage.setItem('an.charts.ideas', S.ideas ? '1' : '0'); syncUI(); analyze(); draw(); });
+  $('chBulb').addEventListener('click', () => { S.ideas = !S.ideas; localStorage.setItem('an.charts.ideas', S.ideas ? '1' : '0'); syncUI(); analyze(); requestAnimationFrame(() => draw()); });
 
   /* ---------- data: candles + live ticks ---------- */
   let ws = null, gen = 0;
@@ -485,7 +487,7 @@ body.theme-light .ch-idea,html[data-theme=light] .ch-idea{background:rgba(255,25
   new MutationObserver(draw).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible && (!ws || ws.readyState > 1)) load(); });
   syncUI();
-  const VER = '5.12.11', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.12', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(ms => setTimeout(setV, ms));
   window.AnalyzerCharts = { show: showCharts, state: S, setMarket, draw, zoomAt, G, prepend };

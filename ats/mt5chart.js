@@ -1,4 +1,4 @@
-/* Deriv ATS · MT5 chart (v5.12.11): taller plot (~65dvh), toolbar ideas icon, symbol picker, sliding M1–MN bar. */
+/* Deriv ATS · MT5 chart (v5.12.12): taller plot (~65dvh), toolbar ideas icon, symbol picker, sliding M1–MN bar. */
 (() => {
   'use strict';
   if (window.__anMt5Chart) return; window.__anMt5Chart = 1;
@@ -100,9 +100,9 @@
       <button type="button" class="m5c-live" id="m5cLive" aria-label="Back to live" hidden><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       <div class="m5c-pop" id="m5cPop" hidden></div>
       <div class="m5c-ask" id="m5cAsk" hidden></div>
-      <div class="m5c-idea" id="m5cIdea" hidden></div>
     </div>
-    </div>`;
+    </div>
+    <div class="m5c-idea" id="m5cIdea" hidden></div>`;
   const st = document.createElement('style');
   st.textContent = `
 #m5cHost{margin:0 0 12px;position:relative;display:flex;flex-direction:column;height:65dvh;min-height:280px}
@@ -149,11 +149,13 @@ html[data-theme=dark] .m5c-ask,body.theme-dark .m5c-ask{background:#111;color:#e
 .m5c-ask button{border:0;background:none;font:600 12.5px system-ui;padding:4px 8px;cursor:pointer;color:#1a5cd6}
 .m5c-ask button.yes{color:#26a69a}
 .m5c-ask[hidden]{display:none}
-.m5c-idea{position:absolute;left:8px;right:76px;bottom:28px;z-index:4;margin:0;max-height:42%;overflow:auto;background:rgba(12,12,12,.92);border:1px solid #333;border-radius:10px;padding:8px 10px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-html[data-theme=light] .m5c-idea,body.theme-light .m5c-idea{background:rgba(255,255,255,.94);border-color:#ddd}
-.m5c-idea .h{font-size:13px;font-weight:700;margin-bottom:6px}
-.m5c-idea .r{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px;color:var(--tx2,#666);font-variant-numeric:tabular-nums}.m5c-idea .r:first-of-type{border-top:0}
-.m5c-idea .r b{font-weight:700;color:var(--tx,#111)}.m5c-idea .s{color:#26a69a}.m5c-idea .x{color:#ef5350}.m5c-idea .g{color:#c88700}`;
+.m5c-idea{flex:none;position:relative;left:auto;right:auto;bottom:auto;z-index:auto;margin:8px 0 0;max-height:min(28vh,200px);overflow:auto;background:var(--s1,var(--bg2,var(--bg)));border:1px solid var(--line);border-radius:12px;padding:8px 12px;box-sizing:border-box;-webkit-overflow-scrolling:touch}
+.m5c-idea[hidden]{display:none!important}
+.m5c-idea .h{font-size:12.5px;font-weight:700;color:var(--tx,var(--text));margin:0 0 4px;line-height:1.35}
+.m5c-idea .r{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid var(--line);font-size:11.5px;color:var(--tx2,var(--text2),var(--muted,#7a8ba3));font-variant-numeric:tabular-nums;line-height:1.3}
+.m5c-idea .r b{font-weight:700;color:var(--tx,var(--text))}
+.m5c-idea .s{color:var(--up,var(--green,#26a69a))}.m5c-idea .x{color:var(--dn,var(--red,#ef5350))}.m5c-idea .g{color:var(--gold,var(--ap-gold,#d97706))}
+html.is-real .m5c-idea .h,html.is-real .m5c-idea .g{color:var(--gold,#fbbf24)}`;
   document.head.appendChild(st);
 
   function setMarket(raw, userPick) {
@@ -250,7 +252,7 @@ html[data-theme=light] .m5c-idea,body.theme-light .m5c-idea{background:rgba(255,
     S.tf = b.dataset.tf; localStorage.setItem('an.mt5.tf', S.tf); syncUI(); closeTf(); load();
   });
   document.addEventListener('click', e => { if (!e.target.closest('#m5cPop,#m5cSymBtn,#m5cAsk,#m5cTfRow,#m5cTfTop')) { closePop(); closeAsk(); closeTf(); } });
-  $('m5cBulb').addEventListener('click', () => { S.ideas = !S.ideas; localStorage.setItem('an.mt5.ideas', S.ideas ? '1' : '0'); syncUI(); analyze(); draw(); });
+  $('m5cBulb').addEventListener('click', () => { S.ideas = !S.ideas; localStorage.setItem('an.mt5.ideas', S.ideas ? '1' : '0'); syncUI(); analyze(); requestAnimationFrame(() => draw()); });
 
   /* ---------- positions ---------- */
   function mockPos() {
@@ -700,7 +702,7 @@ html[data-theme=light] .m5c-idea,body.theme-light .m5c-idea{background:rgba(255,
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { if (!ws || ws.readyState > 1) load(); poll(true); } });
   syncUI();
 
-  const VER = '5.12.11', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.12.12', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } };
   setV(); [1500, 5000, 10000].forEach(t => setTimeout(setV, t));
   window.AnalyzerMt5Chart = { show: start, hide: stop, state: S, setMarket, draw, zoomAt, G, prepend };

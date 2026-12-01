@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.25.1';
+const APP_VER = '4.25.2';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -61,7 +61,7 @@ const APP_VER = '4.25.1';
     setInterval(ping, 60e3);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   };
-  const start = () => navigator.serviceWorker.register('./sw.js?v=87', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
+  const start = () => navigator.serviceWorker.register('./sw.js?v=88', { scope: './', updateViaCache: 'none' }).then(track).catch(() => { });
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
 const R = window.ATSRemote;
@@ -612,10 +612,30 @@ function mt5SettingsHtml(st) {
       <button type="button" class="btn primary block" id="mt5SaveConn">Save MT5 login</button>
       <p class="err-txt" id="mt5ConnErr"></p></section>`;
 }
+function mt5SimSettingsHtml(msim) {
+  msim = msim || {};
+  const start = +msim.start || 0;
+  const custom = start !== 10 && start !== 50;
+  return `<section class="card"><div class="card-h"><h3>MT5 sim</h3></div>
+      <div class="row"><div class="l"><b>MT5 sim</b></div><label class="switch"><input type="checkbox" id="mt5SimOn"${msim.on ? ' checked' : ''}><span></span></label></div>
+      ${msim.on ? `<div class="row"><div class="l"><b>Start</b></div><div class="seg" id="mt5SimAmt">${[10, 50].map(v => `<button type="button" data-mtsim="${v}" class="${start === v ? 'on' : ''}">$${v}</button>`).join('')}<button type="button" data-mtsim="custom" class="${custom ? 'on' : ''}">Custom</button></div></div>
+      ${custom ? `<div class="row"><div class="l"><b>Amount</b></div><span class="inp"><i>$</i><input type="text" inputmode="decimal" id="mt5SimIn" value="${esc(msim.start)}"></span></div>` : ''}
+      <div class="row"><div class="l"><b>Reset sim</b></div><button type="button" class="link" id="mt5SimReset">Reset</button></div>` : ''}</section>`;
+}
+function bindMt5SimSettings(q, msim) {
+  if (q('mt5SimOn')) q('mt5SimOn').onchange = async () => { try { await R.simMt5Set({ on: q('mt5SimOn').checked, start: q('mt5SimOn').checked ? (msim.start || 10) : msim.start }); toast({ level: 'info', title: q('mt5SimOn').checked ? 'MT5 sim on' : 'MT5 sim off' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
+  if (q('mt5SimAmt')) q('mt5SimAmt').querySelectorAll('button').forEach(b => b.onclick = async () => {
+    if (b.dataset.mtsim === 'custom') { try { await R.simMt5Set({ on: true, start: (+msim.start === 10 || +msim.start === 50 || !+msim.start) ? 25 : +msim.start }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); return; }
+    try { await R.simMt5Set({ on: true, start: +b.dataset.mtsim }); } catch (e) { errToast(e); } setSig = ''; renderSettings();
+  });
+  if (q('mt5SimIn')) q('mt5SimIn').onchange = async () => { const v = +String(q('mt5SimIn').value).replace(',', '.'); if (!(v >= 0.35 && v <= 10000)) { setSig = ''; renderSettings(); return; } try { await R.simMt5Set({ on: true, start: v }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
+  if (q('mt5SimReset')) q('mt5SimReset').onclick = async () => { if (!(await ask({ title: 'Reset MT5 sim?', text: 'The MT5 sim goes back to the start amount. The ATS sim and the Deriv demo are not changed.', ok: 'Reset' }))) return; try { await R.simMt5Reset(); toast({ level: 'info', title: 'MT5 sim reset' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
+}
+
 function renderSettings() { const st = R.st, el = $('setBody');
   if (!st) { if (setSig !== 'none') { setSig = 'none'; if (gForm) { gForm.destroy(); gForm = null; } el.innerHTML = '<div class="card"><p class="muted">Connect your server first.</p></div>'; } return; }
   const real = st.real, rl = isReal(st), pref = themePref(), anyOn = allBots(st).some(x => x.on);
-  const sim = st.sim || {}; const sig = [rl, capOn(real), anyOn, pref, !!sim.on, +sim.start || 0, st.me && st.me.role, st.me && st.me.flags && st.me.flags.demo, st.me && st.me.flags && st.me.flags.real, st.me && st.me.flags && st.me.flags.mt5, st.mt5c && st.mt5c.full, st.mt5c && st.mt5c.configured].join('|');
+  const sim = st.sim || {}, msim = st.mt5_sim || {}; const sig = [rl, capOn(real), anyOn, pref, !!sim.on, +sim.start || 0, !!msim.on, +msim.start || 0, st.me && st.me.role, st.me && st.me.flags && st.me.flags.demo, st.me && st.me.flags && st.me.flags.real, st.me && st.me.flags && st.me.flags.mt5, st.mt5c && st.mt5c.full, st.mt5c && st.mt5c.configured].join('|');
   if (sig !== setSig) { setSig = sig; if (gForm) { gForm.destroy(); gForm = null; }
     el.innerHTML = `
     <section class="card"><div class="card-h"><h3>Bots</h3></div>${BOTS.map(b => `<button type="button" class="row link-row" data-bot="${b.id}"><div class="l"><b>${esc(b.name)}</b><small data-sub="${b.id}"></small></div>${I.chev}</button>`).join('')}<button type="button" class="row link-row" data-go2="mt5"><div class="l"><b>MT5</b><small>Expert advisor</small></div>${I.chev}</button></section>
@@ -650,6 +670,7 @@ function renderSettings() { const st = R.st, el = $('setBody');
       <p class="err-txt" id="tokErr"></p>`}
     </section>
     ${mt5SettingsHtml(st)}
+    ${rl ? '' : mt5SimSettingsHtml(msim)}
     <section class="card"><div class="card-h"><h3>Server</h3></div><div class="row"><div class="l"><b>Signed in</b><small>${esc((st.me && st.me.name) || R.url().replace('https://', ''))}</small></div><button type="button" class="link dn" id="forgetKey">Sign out</button></div></section>
     <p class="muted small center">ATS app v${APP_VER}</p>`;
     const q = id => el.querySelector('#' + id); if (window.ATSPush) window.ATSPush.mount(q('notifSlot'));
@@ -664,6 +685,7 @@ function renderSettings() { const st = R.st, el = $('setBody');
     });
     if (q('simIn')) q('simIn').onchange = async () => { const v = +String(q('simIn').value).replace(',', '.'); if (!(v >= 0.35 && v <= 10000)) { setSig = ''; renderSettings(); return; } try { await R.simSet({ on: true, start: v }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
     if (q('simReset')) q('simReset').onclick = async () => { if (!(await ask({ title: 'Reset ATS sim?', text: 'The ATS sim goes back to the start amount. The MT5 sim and the Deriv demo are not changed.', ok: 'Reset' }))) return; try { await R.simReset(); toast({ level: 'info', title: 'ATS sim reset' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
+    bindMt5SimSettings(q, msim);
     q('capOn').onchange = async () => { try { await R.realCap(q('capOn').checked ? 10 : 0, false); toast({ level: 'info', title: q('capOn').checked ? 'Lifetime cap on' : 'Lifetime cap off' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
     if (q('capIn')) q('capIn').onchange = async () => { const v = +String(q('capIn').value).replace(',', '.'); if (!(v >= 1)) { setSig = ''; renderSettings(); return; } const up = v > +real.lifetime_cap;
       if (up && !(await ask({ title: 'Raise the lifetime cap?', text: `Allow up to ${money(v)} of total real losses.`, ok: 'Raise' }))) { setSig = ''; renderSettings(); return; }

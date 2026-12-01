@@ -64,7 +64,7 @@ async function save() { const fm = M.form; if (!fm) return;
   M.busy = false; $('m5SaveBtn').disabled = false; await load(); render(); }
 function chip(d) { const e = d.ea || {}; return !d.running ? (d.service !== 'active' ? ['Terminal down', 'bad'] : !d.fresh ? ['No heartbeat', 'bad'] : STATE[e.state] || [e.state, '']) : d.control !== 'run' && e.state !== 'in_trade' ? ['Stopped', ''] : STATE[e.state] || [e.state || '—', '']; }
 function build(box) { box.innerHTML = `<div id="m5Err"></div><div class="mt5-grid"><div class="bot-col"><div id="m5Acc"></div><div id="m5Hero"></div><div id="m5Pos"></div><div id="m5Rec"></div><div id="m5Sig"></div><div id="m5Tr"></div></div>
-  <div class="bot-col"><section class="card form-card"><div class="card-h"><h3>EA settings</h3><span class="muted" id="m5Acct"></span></div><form id="m5Form" autocomplete="off" onsubmit="return false"></form>
+  <div class="bot-col"><div id="m5Sim"></div><section class="card form-card"><div class="card-h"><h3>EA settings</h3><span class="muted" id="m5Acct"></span></div><form id="m5Form" autocomplete="off" onsubmit="return false"></form>
   <div class="save-row" id="m5Save" hidden><button type="button" class="btn ghost" id="m5Discard">Discard</button><button type="button" class="btn primary" id="m5SaveBtn">Save</button></div>
   <div class="row-btns"><button type="button" class="btn ghost sm" id="m5Reset">Reset today</button></div></section></div></div>`;
   $('m5Discard').onclick = () => { M.form.discard(); $('m5Save').hidden = true; }; $('m5SaveBtn').onclick = save; $('m5Reset').onclick = resetToday;
@@ -125,7 +125,48 @@ function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
   const symRow = document.querySelector('#m5Form [data-row="symbol"]'); if (symRow) symRow.remove();
   M.form.setDisabled(M.busy && false);
   const acct = `${esc(a.server || '')} · ${d.age_s != null ? 'heartbeat ' + d.age_s + 's' : ''}`; if ($('m5Acct').textContent !== acct) $('m5Acct').textContent = acct;
-  $('m5Reset').hidden = !a.demo; }
+  $('m5Reset').hidden = !a.demo;
+  renderMt5Sim(d); }
+function mt5SimFocused() {
+  const box = $('m5Sim'); if (!box) return false;
+  const el = document.activeElement;
+  return !!(el && box.contains(el) && (el.tagName === 'INPUT' || el.isContentEditable));
+}
+function renderMt5Sim(d) {
+  const box = $('m5Sim'); if (!box) return;
+  if (mt5SimFocused()) return;
+  const msim = (d && d.mt5_sim) || {};
+  const real = !!(d && d.account && d.account.mode === 'real');
+  const sig = [real, !!msim.on, +msim.start || 0].join('|');
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  if (real) { box.innerHTML = ''; return; }
+  const start = +msim.start || 0;
+  const custom = start !== 10 && start !== 50;
+  box.innerHTML = `<section class="card"><div class="card-h"><h3>MT5 sim</h3></div>
+    <div class="row"><div class="l"><b>MT5 sim</b></div><label class="switch"><input type="checkbox" id="m5SimOn"${msim.on ? ' checked' : ''}><span></span></label></div>
+    ${msim.on ? `<div class="row"><div class="l"><b>Start</b></div><div class="seg" id="m5SimAmt">${[10, 50].map(v => `<button type="button" data-mtsim="${v}" class="${start === v ? 'on' : ''}">$${v}</button>`).join('')}<button type="button" data-mtsim="custom" class="${custom ? 'on' : ''}">Custom</button></div></div>
+    ${custom ? `<div class="row"><div class="l"><b>Amount</b></div><span class="inp"><i>$</i><input type="text" inputmode="decimal" id="m5SimIn" value="${esc(msim.start)}"></span></div>` : ''}
+    <div class="row"><div class="l"><b>Reset sim</b></div><button type="button" class="link" id="m5SimReset">Reset</button></div>` : ''}</section>`;
+  bindMt5Sim(msim);
+}
+function bindMt5Sim(msim) {
+  const r = R(), app = A(), done = () => { const box = $('m5Sim'); if (box) box.dataset.sig = ''; if (M.d && r && r.st && r.st.mt5_sim) M.d.mt5_sim = r.st.mt5_sim; render(); };
+  const on = $('m5SimOn');
+  if (on) on.onchange = async () => { try { await r.simMt5Set({ on: on.checked, start: on.checked ? (msim.start || 10) : msim.start }); app.toast({ level: 'info', title: on.checked ? 'MT5 sim on' : 'MT5 sim off' }); } catch (e) { app.toast({ level: 'error', title: e.message }); } done(); };
+  const amt = $('m5SimAmt');
+  if (amt) amt.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    try {
+      if (b.dataset.mtsim === 'custom') await r.simMt5Set({ on: true, start: (+msim.start === 10 || +msim.start === 50 || !+msim.start) ? 25 : +msim.start });
+      else await r.simMt5Set({ on: true, start: +b.dataset.mtsim });
+    } catch (e) { app.toast({ level: 'error', title: e.message }); }
+    done();
+  });
+  const inp = $('m5SimIn');
+  if (inp) inp.onchange = async () => { const v = +String(inp.value).replace(',', '.'); if (!(v >= 0.35 && v <= 10000)) { done(); return; } try { await r.simMt5Set({ on: true, start: v }); } catch (e) { app.toast({ level: 'error', title: e.message }); } done(); };
+  const rst = $('m5SimReset');
+  if (rst) rst.onclick = async () => { if (!(await app.ask({ title: 'Reset MT5 sim?', text: 'The MT5 sim goes back to the start amount. The ATS sim and the Deriv demo are not changed.', ok: 'Reset' }))) return; try { await r.simMt5Reset(); app.toast({ level: 'info', title: 'MT5 sim reset' }); } catch (e) { app.toast({ level: 'error', title: e.message }); } done(); };
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden && (M.tab || M.home)) loop(); });
 async function saveSymbol(name) {
   const raw = String(name || '').trim();

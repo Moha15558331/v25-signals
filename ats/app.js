@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.28.0';
+const APP_VER = '4.29.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -334,15 +334,15 @@ function cardHtml(x, real) { if (x.id === 'atsbot') return abCardHtml(x, real); 
     <div class="bc-s"><span>${esc(botLine(x))}</span>${sesDots(x.ses, d.state)}</div>
     <footer class="bc-f"><button type="button" class="btn ${x.on ? 'ghost' : real && !demoOnly ? 'real' : 'primary'} sm" data-act="go"${R.busy || (x.open && !x.running) || demoOnly ? ' disabled' : ''}>${x.on ? (x.running ? I.stop + 'Stop' : 'Stopping…') : I.play + 'Start'}</button><button type="button" class="btn ghost sm" data-act="open">Details${I.chev}</button></footer>
   </article>`; }
-function mt5CardHtml() { const M = window.ATSMT5 && window.ATSMT5.data(); if (!M) return `<article class="bcard" data-bot="mt5"><header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>V25 (1s) CFD · Deriv-Demo</small></div><span class="chip">Loading</span></header><div class="bc-s"><span>Connecting…</span></div><footer class="bc-f"><button type="button" class="btn ghost sm" data-act="open">Details${I.chev}</button></footer></article>`;
+function mt5CardHtml() { const M = window.ATSMT5 && window.ATSMT5.data(); if (!M) return `<article class="bcard" data-bot="mt5"><header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>MT5 CFD</small></div><span class="chip">Loading</span></header><div class="bc-s"><span>Connecting…</span></div><footer class="bc-f"><button type="button" class="btn ghost sm" data-act="open">Details${I.chev}</button></footer></article>`;
   if (!M.ea && (M.configured === false || M.full || !M.running)) {
     const line = M.full ? (M.error || 'This server is full') : M.configured ? (M.error || 'Terminal is not running') : 'Add your MT5 login in Settings';
-    return `<article class="bcard" data-bot="mt5"><header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>V25 (1s) CFD</small></div><span class="chip ${M.full ? 'bad' : ''}">${M.full ? 'Server full' : M.configured ? 'Saved' : 'Set up'}</span></header><div class="bc-s"><span>${esc(line)}</span></div><footer class="bc-f"><button type="button" class="btn ghost sm" data-act="open">${M.configured ? 'Details' : 'Set up'}${I.chev}</button></footer></article>`;
+    return `<article class="bcard" data-bot="mt5"><header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>MT5 CFD</small></div><span class="chip ${M.full ? 'bad' : ''}">${M.full ? 'Server full' : M.configured ? 'Saved' : 'Set up'}</span></header><div class="bc-s"><span>${esc(line)}</span></div><footer class="bc-f"><button type="button" class="btn ghost sm" data-act="open">${M.configured ? 'Details' : 'Set up'}${I.chev}</button></footer></article>`;
   }
   const e = M.ea || {}, t = e.today || {}, set = e.settings || {}, rec = e.recovery || {}, run = M.control === 'run', p = e.position;
   const [ct, cc] = window.ATSMT5.chip(M); const wr = t.trades ? Math.round(t.wins / t.trades * 100) + '%' : '—';
   return `<article class="bcard${run ? ' on' : ''}" data-bot="mt5">
-    <header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>${set.reverse ? 'Reversed · ' : ''}${esc(set.lots)} lot · V25 (1s) CFD</small></div><span class="chip ${cc}">${esc(ct)}</span></header>
+    <header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>${set.reverse ? 'Reversed · ' : ''}${set.lot_mode === 'auto' ? 'Auto lot' : esc(set.lots) + ' lot'} · ${esc(window.ATSMT5.symShort ? window.ATSMT5.symShort((e.symbol && e.symbol.name) || set.symbol || 'CFD') : ((e.symbol && e.symbol.name) || set.symbol || 'CFD'))}</small></div><span class="chip ${cc}">${esc(ct)}</span></header>
     <div class="bc-m"><div><span class="eyebrow">Today</span><b class="${cls(t.pnl)}">${money(t.pnl || 0, true)}</b></div><div><span class="eyebrow">Trades</span><b>${t.trades || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${wr}</b></div><div><span class="eyebrow">Recovery</span><b>${rec.on ? `${rec.step || 0}/${rec.steps}` : 'Off'}</b></div></div>
     ${dayBar(t.pnl, set.day_sl, set.day_tp)}
     <div class="bc-s"><span>${esc(p ? `${p.dir === 'up' ? 'Buy' : 'Sell'} ${p.lots} open · ${money(p.profit, true)}` : noZone(e.reason || ''))}</span></div>

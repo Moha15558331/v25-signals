@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.25.2';
+const APP_VER = '4.28.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -205,14 +205,51 @@ const sw = (k, label, hint, show) => ({ k, label, type: 'b', hint, show });
 const nm = (k, label, unit, hint, show) => ({ k, label, type: 'n', unit, hint, show });
 const it = (k, label, unit, hint, show) => ({ k, label, type: 'i', unit, hint, show });
 const mgOn = d => !!d.martingale, sesOn = d => !!d.ses_on;
+/* v4.28.0: Strategy picker (server shared/strategies.js). 'Current' is each bot's own logic and the default. */
+const ST_DEF = { strat: 'current', st_ticks: 1, cf_need: 70, cf_tfs: '1m,5m,15m,1h', cf_core: true, cf_reverse: false, cf_check_s: 15, td_setup: 'zones', td_reverse: false,
+  an_markets: 'all', an_ticks: 100, an_min: 55, an_reverse: false, ti_markets: 'all', ti_long: 120, ti_short: 25, ti_trigger: 20, ti_exit: 5, ti_confirm: 0, ti_pick: 'long' };
+const ST_NAME = { current: 'Current', confluence: 'Confluence', topdown: 'Top-down', analyzer: 'Analyzer', ticks: 'Imbalance' };
+const ST_FOR = { ats: ['current', 'confluence', 'topdown', 'analyzer', 'ticks'], atsbot: ['current', 'confluence', 'topdown', 'analyzer', 'ticks'], evenodd: ['current', 'analyzer', 'ticks'], overunder: ['current', 'analyzer', 'ticks'], matchdiff: ['current', 'analyzer', 'ticks'] };
+const stOf = d => d.strat || 'current', stIs = (...a) => d => a.includes(stOf(d));
+const stVals = p => { const o = {}; for (const k of Object.keys(ST_DEF)) o[k] = p && p[k] != null ? p[k] : ST_DEF[k]; return o; };
+const TD_SETUP_OPTS = [['zones', 'Zones'], ['retest', 'Break & retest'], ['fib', 'Retest + Fib'], ['score', 'Confluence score']];
+const MKT_OPTS = [['all', 'All markets'], ['one', 'This market']];
+function stratGroup(bot) {
+  const one = bot === 'atsbot', md = bot === 'matchdiff', dir = bot === 'ats' || one;
+  const f = [{ k: 'strat', label: 'Strategy', type: 'sel', opts: ST_FOR[bot].map(s => [s, ST_NAME[s]]) },
+    { k: 'st_n_cf', type: 'note', hint: 'Indicators on every picked timeframe must agree.', show: stIs('confluence') },
+    it('cf_need', 'Agreement', '%', '', stIs('confluence')),
+    { k: 'cf_tfs', label: 'Timeframes', type: 'sel', opts: [['1m,5m,15m,1h', 'M1 · M5 · M15 · H1'], ['1m,5m,15m', 'M1 · M5 · M15'], ['1m,5m', 'M1 · M5'], ['5m,15m,1h', 'M5 · M15 · H1'], ['15m,1h,4h', 'M15 · H1 · H4']], show: stIs('confluence') },
+    sw('cf_core', 'Chart structure', 'Add S/R and trend', stIs('confluence')),
+    one ? it('cf_check_s', 'Check every', 's', '', stIs('confluence')) : null,
+    sw('cf_reverse', 'Reverse', 'Trade against it', stIs('confluence')),
+    { k: 'st_n_td', type: 'note', hint: 'Trades at mapped zones and the 61.8–78.6 pullback with a 1-minute confirmation.', show: stIs('topdown') },
+    bot === 'ats' ? null : { k: 'td_setup', label: 'Setup', type: 'sel', opts: TD_SETUP_OPTS, show: stIs('topdown') },
+    sw('td_reverse', 'Reverse', 'Trade against the zone', stIs('topdown')),
+    { k: 'st_n_an', type: 'note', hint: dir ? 'Takes the market with the most Rise or Fall ticks.' : 'Takes the Analyzer’s best market for this bot.', show: stIs('analyzer') },
+    one ? null : { k: 'an_markets', label: 'Markets', type: 'sel', opts: MKT_OPTS, show: stIs('analyzer') },
+    it('an_ticks', 'Ticks to scan', '', '', stIs('analyzer')),
+    md ? null : nm('an_min', 'Minimum', '%', '', stIs('analyzer')),
+    sw('an_reverse', 'Reverse', 'Trade against it', stIs('analyzer')),
+    { k: 'st_n_ti', type: 'note', hint: md ? 'Differs on the digit that ran hot, until it cools to the exit gap.' : 'When one side runs ahead by the trigger gap, trades the comeback side until the gap closes to the exit gap, then rescans.', show: stIs('ticks') },
+    one ? null : { k: 'ti_markets', label: 'Markets', type: 'sel', opts: MKT_OPTS, show: stIs('ticks') },
+    one ? null : { k: 'ti_pick', label: 'Pick by', type: 'sel', opts: [['long', 'Long'], ['short', 'Short']], show: d => stOf(d) === 'ticks' && d.ti_markets !== 'one' },
+    it('ti_long', 'Long window', 'ticks', '', stIs('ticks')), it('ti_short', 'Short window', 'ticks', '', stIs('ticks')),
+    nm('ti_trigger', 'Trigger gap', 'pts', '', stIs('ticks')), nm('ti_exit', 'Exit gap', 'pts', '', stIs('ticks')),
+    it('ti_confirm', 'Comeback ticks', '', '0 is off', stIs('ticks')),
+    bot === 'ats' ? it('st_ticks', 'Duration', 'ticks', '', stIs('analyzer', 'ticks')) : null];
+  return { title: 'Strategy', fields: f.filter(Boolean) };
+}
 const RF_DIRS = [['analysis', 'Our analysis'], ['topdown', 'Top-down zones']];
+const rfTd = d => stOf(d) === 'topdown' || (stOf(d) === 'current' && d.direction === 'topdown');
 const RF_SCHEMA = [
-  { title: 'Trade', fields: [nm('stake', 'Stake', '$'), { k: 'direction', label: 'Direction', type: 'sel', opts: d => RF_DIRS.concat(RF_DIRS.some(o => o[0] === d.direction) ? [] : [[d.direction, d.direction]]) },
-    { k: 'cycle', label: 'Candle', type: 'sel', opts: [['1m', '1 minute'], ['5m', '5 minutes'], ['15m', '15 minutes'], ['30m', '30 minutes'], ['1h', '1 hour']] },
-    { k: 'td_setup', label: 'Setup', type: 'sel', opts: [['zones', 'Zones'], ['retest', 'Break & retest'], ['fib', 'Retest + Fib'], ['score', 'Confluence score']], show: d => d.direction === 'topdown' },
-    { k: 'td_note', label: 'Top-down zones', type: 'note', hint: 'Trades only when price is at a strong zone edge with a 1-minute confirmation; otherwise it skips. Any minute, contract runs for the candle. Backtest: 15 minutes was best, 55.7% on unseen data (break-even 53.2% at $0.35), about 4 trades a day. Not a proven edge.', show: d => d.direction === 'topdown' && (d.td_setup || 'zones') === 'zones' },
-    { k: 'td_note2', label: 'Setup', type: 'note', hint: 'H1 break, pullback into the flipped zone, 1-minute rejection. Backtest Jul–Nov: about 50% at every expiry (break-even 53.2%). Not a proven edge.', show: d => d.direction === 'topdown' && (d.td_setup === 'retest' || d.td_setup === 'fib') },
-    { k: 'td_note3', label: 'Setup', type: 'note', hint: 'Points for zone, flip, break, sweep and candle pattern; trades at 4+ after a 1-minute rejection. Backtest on unseen data: 51.5% at 15 minutes (break-even 53.2%). Not a proven edge.', show: d => d.direction === 'topdown' && d.td_setup === 'score' }] },
+  stratGroup('ats'),
+  { title: 'Trade', fields: [nm('stake', 'Stake', '$'), { k: 'direction', label: 'Direction', type: 'sel', opts: d => RF_DIRS.concat(RF_DIRS.some(o => o[0] === d.direction) ? [] : [[d.direction, d.direction]]), show: stIs('current') },
+    { k: 'cycle', label: 'Candle', type: 'sel', opts: [['1m', '1 minute'], ['5m', '5 minutes'], ['15m', '15 minutes'], ['30m', '30 minutes'], ['1h', '1 hour']], show: d => !['analyzer', 'ticks'].includes(stOf(d)) },
+    { k: 'td_setup', label: 'Setup', type: 'sel', opts: TD_SETUP_OPTS, show: rfTd },
+    { k: 'td_note', label: 'Top-down zones', type: 'note', hint: 'Trades only when price is at a strong zone edge with a 1-minute confirmation; otherwise it skips. Any minute, contract runs for the candle. Backtest: 15 minutes was best, 55.7% on unseen data (break-even 53.2% at $0.35), about 4 trades a day. Not a proven edge.', show: d => rfTd(d) && (d.td_setup || 'zones') === 'zones' },
+    { k: 'td_note2', label: 'Setup', type: 'note', hint: 'H1 break, pullback into the flipped zone, 1-minute rejection. Backtest Jul–Nov: about 50% at every expiry (break-even 53.2%). Not a proven edge.', show: d => rfTd(d) && (d.td_setup === 'retest' || d.td_setup === 'fib') },
+    { k: 'td_note3', label: 'Setup', type: 'note', hint: 'Points for zone, flip, break, sweep and candle pattern; trades at 4+ after a 1-minute rejection. Backtest on unseen data: 51.5% at 15 minutes (break-even 53.2%). Not a proven edge.', show: d => rfTd(d) && d.td_setup === 'score' }] },
   { title: 'Martingale', fields: [sw('martingale', 'Martingale', 'Off is a flat stake'), nm('mg_factor', 'Factor', '×', '', mgOn), it('mg_max_steps', 'Steps', '', '', mgOn), sw('mg_reset_win', 'Reset on a win', '', mgOn), sw('smart_mg', 'Smart Martingale', 'Size or skip a recovery so it cannot pass the daily stop', mgOn)] },
   { title: 'Pacing', fields: [sw('patient', 'Patient mode', 'Space trades through the day'), it('warmup_min', 'Warm-up after 00:00', 'min', 'Wait after 00:00 before the first trade', d => d.patient !== false), it('gap_min', 'Gap between trades', 'min', 'Minimum wait after a win', d => d.patient !== false), it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false), it('pause_loss', 'Pause after a loss', 's', 'Wait before the next trade', d => d.patient !== false)] },
   { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] },
@@ -225,8 +262,9 @@ function dgSchema(id) {
   const trade = [{ k: 'symbol', label: 'Market', type: 'sel', opts: SYMBOLS }, { k: 'side', label: 'Trade type', type: 'sel', opts: side }];
   if (id === 'overunder') trade.push({ k: 'over_digit', label: 'Over digit', type: 'sel', num: true, opts: digits(0, 8) }, { k: 'under_digit', label: 'Under digit', type: 'sel', num: true, opts: digits(1, 9) });
   if (id === 'matchdiff') trade.push({ k: 'digit_src', label: 'Digit', type: 'sel', opts: [['market', 'From the market'], ['user', 'My digit'], ['random', 'Random']] }, { k: 'digit', label: 'My digit', type: 'sel', num: true, opts: digits(0, 9), show: d => d.digit_src === 'user' });
-  trade.push(sw('signal', 'Use signal'), { k: 'scan', label: 'Signal markets', type: 'sel', opts: [['all', 'All markets'], ['one', 'This market']], show: d => !!d.signal }, it('lookback', 'Ticks to analyze'), it('ticks', 'Duration', 'ticks'), nm('stake', 'Stake', '$'));
+  trade.push(sw('signal', 'Use signal', '', stIs('current')), { k: 'scan', label: 'Signal markets', type: 'sel', opts: [['all', 'All markets'], ['one', 'This market']], show: d => !!d.signal && stOf(d) === 'current' }, it('lookback', 'Ticks to analyze'), it('ticks', 'Duration', 'ticks'), nm('stake', 'Stake', '$'));
   return [
+    stratGroup(id),
     { title: 'Trade', fields: trade },
     { title: 'Martingale', fields: [sw('martingale', 'Martingale', 'Off is a flat stake'), { k: 'mg_mode', label: 'Multiplier', type: 'sel', opts: MG_MODES[id], show: mgOn }, nm('mg_factor', 'Factor', '×', '', d => d.martingale && d.mg_mode === 'fixed'), it('mg_max_steps', 'Steps', '', '', mgOn), sw('mg_reset_win', 'Reset on a win', '', mgOn), sw('smart_mg', 'Smart Martingale', 'Size or skip a recovery so it cannot pass the daily stop', mgOn)] },
     { title: 'Pacing', fields: [sw('patient', 'Patient mode', 'Space trades through the day'), it('warmup_min', 'Warm-up after 00:00', 'min', 'Wait after 00:00 before the first trade', d => d.patient !== false), it('gap_min', 'Gap between trades', 'min', 'Minimum wait after a win', d => d.patient !== false), it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false), it('pause_loss', 'Pause after a loss', 's', 'Wait before the next trade', d => d.patient !== false)] },
@@ -374,18 +412,18 @@ async function botLoadMore() { if (!botHistMore || !botHistBefore || R.busy) ret
     if (add.length) { const base = botExtra.length ? botExtra : (botOf(R.st, botId).recent || []).slice(); botExtra = base.concat(add); lastBR = ''; renderBot(); }
     botHistBefore = d.next_before || 0; botHistMore = !!d.has_more; } catch (e) { botHistMore = true; } }
 $('botScroll').addEventListener('scroll', () => { const el = $('botScroll'); if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) botLoadMore(); });
-function rfFormValues(x) { const p = x.params; return Object.assign({}, p, { cycle: p.cycle === 'ticks' || p.cycle === 'custom' ? '5m' : p.cycle, ses_sl_ends_day: p.ses_sl_ends_day !== false }); }
+function rfFormValues(x) { const p = x.params; return Object.assign(stVals(p), p, { cycle: p.cycle === 'ticks' || p.cycle === 'custom' ? '5m' : p.cycle, ses_sl_ends_day: p.ses_sl_ends_day !== false }); }
 function mountForm(x) { const sig = x.id; if (form && formSig === sig) return;
   if (form) form.destroy(); formSig = sig; $('botSave').hidden = true;
   const schema = x.id === 'ats' ? RF_SCHEMA : dgSchema(x.id);
-  form = new FormCtl($('botForm'), schema, x.id === 'ats' ? rfFormValues(x) : Object.assign({}, x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false }), { prefix: 'b_' + x.id, onChange: f => { $('botSave').hidden = !f.dirty; } }); }
+  form = new FormCtl($('botForm'), schema, x.id === 'ats' ? rfFormValues(x) : Object.assign(stVals(x.params), x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false }), { prefix: 'b_' + x.id, onChange: f => { $('botSave').hidden = !f.dirty; } }); }
 $('botDiscard').onclick = () => { if (!form) return; form.discard(); $('botSave').hidden = true; };
 $('botSaveBtn').onclick = async () => { if (!form || !R.st) return; const ch = form.changes();
   if (Object.values(ch).some(v => v === '' || (typeof v === 'number' && isNaN(v)))) { toast({ level: 'error', title: 'Fill in every field with a number' }); return; }
   const btn = $('botSaveBtn'); btn.disabled = true;
   try { if (botId === 'ats') { const cur = botOf(R.st, 'ats').params; await R.saveParams(Object.assign({}, cur, form.draft, { strategy: 'classic' })); }
     else await R.saveBot(botId, ch);
-    const x = botOf(R.st, botId); form.saved(botId === 'ats' ? rfFormValues(x) : Object.assign({}, x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false })); $('botSave').hidden = true; toast({ level: 'win', title: 'Saved', text: BOT[botId].name }); }
+    const x = botOf(R.st, botId); form.saved(botId === 'ats' ? rfFormValues(x) : Object.assign(stVals(x.params), x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false })); $('botSave').hidden = true; toast({ level: 'win', title: 'Saved', text: BOT[botId].name }); }
   catch (e) { errToast(e); } btn.disabled = false; };
 function analysisHtml(x) {
   if (x.id === 'ats') { const s = x.signal || {}, sk = x.skip;
@@ -476,6 +514,7 @@ function abCardHtml(x, real) { const [cc, ct] = abChip(x), td = x.ab.today || {}
     <footer class="bc-f"><button type="button" class="btn ${x.on ? 'ghost' : real ? 'real' : 'primary'} sm" data-act="go"${dis ? ' disabled' : ''}>${x.on ? (x.running ? I.stop + 'Stop' : 'Stopping…') : lk ? I.lock + 'Locked' : I.play + 'Start'}</button><button type="button" class="btn ghost sm" data-act="open">Open${I.chev}</button></footer>
   </article>`; }
 const AB_SCHEMA = [
+  stratGroup('atsbot'),
   { title: 'Parameters', fields: [
     nm('stake', 'Stake', '$', 'First trade of every chain'),
     nm('payout_pct', 'Payout', '%', 'Profit per win; the recovery stake is sized from live prices'),
@@ -494,7 +533,7 @@ const AB_SCHEMA = [
     it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false)] },
   { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] }];
 let abForm = null, abOpen = false, lastAbHero = '', lastAbRec = '';
-const abVals = p => ({ stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1,
+const abVals = p => Object.assign(stVals(p), { stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1,
   ses_on: !!p.ses_on, ses_count: p.ses_count != null ? p.ses_count : 20, ses_tp: p.ses_tp != null ? p.ses_tp : 1, ses_sl: p.ses_sl != null ? p.ses_sl : 2.1, ses_pause: p.ses_pause != null ? p.ses_pause : 900, day_sl: +p.day_sl > 0 && +p.day_sl < 1e6 ? +p.day_sl : 2.1, ses_sl_ends_day: p.ses_sl_ends_day === true });
 let abRec = null; // v4.17: recovery sized by the server from live quotes (stakes, factor, worst)
 function abWorst(d) { const s = +d.stake, pct = +d.payout_pct, n = Math.round(+d.max_consec_losses), k = Math.max(1, Math.round(+d.max_stops || 1)); if (!(s > 0 && pct > 0 && n >= 1 && n <= 20)) return '';

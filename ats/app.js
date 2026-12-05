@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.30.2';
+const APP_VER = '4.31.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -277,6 +277,8 @@ function dgSchema(id) {
 let view = 'home', botId = 'ats';
 const VIEWS = ['home', 'bot', 'ab', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'];
 /* v4.30.0 Bot Builder: its page and Blockly load on first open */
+let ldLoading = null; function loadLadder() { if (window.ATSLadder) return Promise.resolve(); if (!ldLoading) ldLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'ladder.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { ldLoading = null; rej(new Error('Could not load Differs Ladder')); }; document.head.appendChild(sc); }); return ldLoading; }
+function ladderHook() { if (botId === 'matchdiff' || window.ATSLadder) loadLadder().then(() => { if (view === 'bot') window.ATSLadder.render(botId); }).catch(() => { }); } /* v4.31.0 Differs Ladder card on the Matches/Differs page */
 let bldLoading = null; function loadBuilder() { if (window.ATSBuilder) return Promise.resolve(); if (!bldLoading) bldLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'builder.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { bldLoading = null; rej(new Error('Could not load the Bot Builder')); }; document.head.appendChild(sc); }); return bldLoading; }
 { const tb = $('tabbar'), m5 = tb && tb.querySelector('[data-go="mt5"]'); if (tb && !tb.querySelector('[data-go="builder"]')) { const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.go = 'builder'; bt.innerHTML = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="6" rx="1.5"/><rect x="13" y="14" width="7" height="6" rx="1.5"/><path d="M7.5 10v4.5a2 2 0 0 0 2 2H13M16.5 14V9.5a2 2 0 0 0-2-2H11"/></svg><span>Builder</span>'; if (m5 && m5.nextSibling) tb.insertBefore(bt, m5.nextSibling); else tb.appendChild(bt); } }
 function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && botId === 'atsbot') v = 'ab'; else if (v === 'ab') botId = 'atsbot'; view = v; if (window.ATSMT5) window.ATSMT5.show(v === 'mt5', v === 'home');
@@ -491,7 +493,7 @@ function renderBot() { const st = R.st; if (!st) return; const x = botOf(st, bot
   $('botClear').hidden = !list.length || x.on; $('botClear').disabled = R.busy;
   const d = x.day || {}, sub = d.trades ? `${d.trades} trade${d.trades === 1 ? '' : 's'} today` : list.length ? 'Recent trades' : 'No trades yet'; if ($('botActSub').textContent !== sub) $('botActSub').textContent = sub;
   mountForm(x); form.patch(x.id === 'ats' ? rfFormValues(x) : x.params); form.setDisabled(x.on);
-  $('botFormLock').hidden = !x.on; $('botFormNote').textContent = ''; }
+  $('botFormLock').hidden = !x.on; $('botFormNote').textContent = ''; ladderHook(); }
 
 /* ---------- ATS Bot (v4.14): compact dashboard. Never shows what it trades. Follows the account (Demo / Real), locks for the day after its target or stop. ---------- */
 const AB_ICON = '<svg viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z" fill="currentColor" stroke="none"/></svg>';

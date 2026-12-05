@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.29.1';
+const APP_VER = '4.30.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -275,9 +275,13 @@ function dgSchema(id) {
 
 /* ---------- navigation ---------- */
 let view = 'home', botId = 'ats';
-const VIEWS = ['home', 'bot', 'ab', 'mt5', 'stats', 'history', 'settings', 'users'];
+const VIEWS = ['home', 'bot', 'ab', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'];
+/* v4.30.0 Bot Builder: its page and Blockly load on first open */
+let bldLoading = null; function loadBuilder() { if (window.ATSBuilder) return Promise.resolve(); if (!bldLoading) bldLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'builder.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { bldLoading = null; rej(new Error('Could not load the Bot Builder')); }; document.head.appendChild(sc); }); return bldLoading; }
+{ const tb = $('tabbar'), m5 = tb && tb.querySelector('[data-go="mt5"]'); if (tb && !tb.querySelector('[data-go="builder"]')) { const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.go = 'builder'; bt.innerHTML = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="6" rx="1.5"/><rect x="13" y="14" width="7" height="6" rx="1.5"/><path d="M7.5 10v4.5a2 2 0 0 0 2 2H13M16.5 14V9.5a2 2 0 0 0-2-2H11"/></svg><span>Builder</span>'; if (m5 && m5.nextSibling) tb.insertBefore(bt, m5.nextSibling); else tb.appendChild(bt); } }
 function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && botId === 'atsbot') v = 'ab'; else if (v === 'ab') botId = 'atsbot'; view = v; if (window.ATSMT5) window.ATSMT5.show(v === 'mt5', v === 'home');
   for (const x of VIEWS) { const el = $('v-' + x); if (el) el.hidden = x !== v; }
+  if (v === 'builder') loadBuilder().then(() => { if (view === 'builder') window.ATSBuilder.show(true); }).catch(e => toast({ level: 'bad', title: e.message }));
   const tab = v === 'bot' || v === 'ab' ? 'home' : v; document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
   R.wantHist = v === 'history' ? histBot : v === 'bot' || v === 'ab' ? null : R.wantHist;
   if (v === 'history') R.refresh(true).catch(() => { });
@@ -390,7 +394,7 @@ function tradeRow(h, showBot) { const t = h.type || h.contract_type, set = h.sta
   const glyph = t === 'CALL' ? I.up : t === 'PUT' ? I.down : t === 'DIGITEVEN' ? 'E' : t === 'DIGITODD' ? 'O' : t === 'DIGITOVER' ? '&gt;' + esc(h.barrier) : t === 'DIGITUNDER' ? '&lt;' + esc(h.barrier) : t === 'DIGITMATCH' ? '=' + esc(h.barrier) : t === 'DIGITDIFF' ? '≠' + esc(h.barrier) : '·';
   const tags = (h.mode === 'real' ? '<span class="tag real">REAL</span>' : '') + (h.step ? `<span class="tag">step ${h.step}</span>` : '') + (h.capped ? '<span class="tag">capped</span>' : '');
   if (h.bot_id === 'atsbot') { const w = +h.profit > 0; return `<li><span class="t-ico ${!set || w ? 'u' : 'd'}">${!set ? '·' : w ? I.check : I.x}</span><div class="t-main"><b>${!set ? 'Trade open' : w ? 'Won' : 'Lost'}${h.mode === 'real' ? '<span class="tag real">REAL</span>' : ''}</b><small>${showBot ? 'ATS Bot · ' : ''}${fmtT(h.t)} · ${money(h.stake)}</small></div><div class="amt ${set ? cls(h.profit) : 'muted'}">${set ? money(h.profit, true) : 'Open'}</div></li>`; }
-  return `<li><span class="t-ico ${up ? 'u' : 'd'}">${glyph}</span><div class="t-main"><b>${esc(sideLabel(t, h.barrier))}${tags}</b><small>${showBot ? esc(b.name) + ' · ' : ''}${fmtT(h.t)} · ${money(h.stake)}</small></div><div class="amt ${set ? cls(h.profit) : 'muted'}">${set ? money(h.profit, true) : 'Open'}</div></li>`; }
+  return `<li><span class="t-ico ${up ? 'u' : 'd'}">${glyph}</span><div class="t-main"><b>${esc(sideLabel(t, h.barrier))}${tags}</b><small>${showBot ? esc(h.bot_id === 'builder' ? (h.why || 'Builder') : b.name) + ' · ' : ''}${fmtT(h.t)} · ${money(h.stake)}</small></div><div class="amt ${set ? cls(h.profit) : 'muted'}">${set ? money(h.profit, true) : 'Open'}</div></li>`; }
 
 /* ---------- bot detail ---------- */
 let form = null, formSig = '';
@@ -599,7 +603,7 @@ function renderAB() { const st = R.st; if (!st) return; const x = botOf(st, 'ats
 
 /* ---------- stats ---------- */
 let statsBot = 'all', histBot = 'all';
-function chips(el, cur, onPick) { const opts = [['all', 'All']].concat(BOTS.map(b => [b.id, b.name]));
+function chips(el, cur, onPick) { const opts = [['all', 'All']].concat(BOTS.map(b => [b.id, b.name]), [['builder', 'Builder']]);
   const html = opts.map(([k, n]) => `<button type="button" class="chip-btn${k === cur ? ' on' : ''}" data-k="${k}">${esc(n)}</button>`).join('');
   if (el.innerHTML !== html) { el.innerHTML = html; el.querySelectorAll('button').forEach(b => b.onclick = () => onPick(b.dataset.k)); } }
 function meter(v, be) { const w = v == null ? 0 : Math.max(0, Math.min(100, v * 100)); const ok = v != null && be != null && v >= be;
@@ -608,7 +612,7 @@ function sesCard(x) { const ss = x.ses; if (!ss || !ss.on) return ''; const end 
   return `<section class="card"><div class="card-h"><h3>${esc(x.name)} · sessions today</h3><span class="muted">${Math.min(ss.done, ss.count)}/${ss.count}</span></div>${(ss.log || []).length ? ss.log.map(s => `<div class="row"><div class="l"><b>Session ${s.n}</b><small>${s.trades} trades · ${end(s.end)} · ${hm(s.t)}</small></div><div class="r ${cls(s.pnl)}">${money(s.pnl, true)}</div></div>`).join('') : '<p class="empty">No sessions finished yet</p>'}</section>`; }
 function renderStats() { const st = R.st, el = $('statsBody'); chips($('statsChips'), statsBot, k => { statsBot = k; renderStats(); });
   if (!st) { el.innerHTML = '<div class="card"><p class="muted">Connect your server first.</p></div>'; return; }
-  const bots = allBots(st), pick = statsBot === 'all' ? bots : bots.filter(x => x.id === statsBot);
+  const bx = st.builder, bots = allBots(st).concat(bx && ((bx.stats && bx.stats.n) || bx.on) ? [{ id: 'builder', name: 'Builder', stats: bx.stats || {}, day: { trades: (bx.today || {}).trades || 0, pnl: (bx.today || {}).pnl || 0 } }] : []), pick = statsBot === 'all' ? bots : bots.filter(x => x.id === statsBot);
   const agg = pick.reduce((a, x) => { a.n += x.stats.n || 0; a.w += x.stats.wins || 0; a.l += x.stats.losses || 0; a.p += +x.stats.pnl || 0; a.dn += x.day.trades || 0; a.dp += +x.day.pnl || 0; return a; }, { n: 0, w: 0, l: 0, p: 0, dn: 0, dp: 0 });
   const wr = agg.n ? agg.w / agg.n : null;
   const be = statsBot === 'ats' || statsBot === 'all' ? 0.51 : (() => { const r = pick[0] && pick[0].ratio; return r ? 1 / (1 + r) : null; })();
@@ -881,10 +885,10 @@ if ($('inviteCopy')) $('inviteCopy').onclick = async () => {
 
 /* ---------- render loop ---------- */
 function render() { if (view === 'users') renderUsers(); renderHeader();
-  if (view === 'mt5') { if (window.ATSMT5) window.ATSMT5.render(); } else if (view === 'home') renderHome(); else if (view === 'bot') renderBot(); else if (view === 'ab') renderAB(); else if (view === 'stats') renderStats(); else if (view === 'history') renderHistory(); else if (view === 'settings') renderSettings(); }
+  if (view === 'mt5') { if (window.ATSMT5) window.ATSMT5.render(); } else if (view === 'home') renderHome(); else if (view === 'bot') renderBot(); else if (view === 'ab') renderAB(); else if (view === 'stats') renderStats(); else if (view === 'history') renderHistory(); else if (view === 'settings') renderSettings(); else if (view === 'builder' && window.ATSBuilder) window.ATSBuilder.render(); }
 R.on(() => { pumpEvents(R.st); render(); });
 window.ATSApp = { go, toast, render, setTheme, openAccount, ask, info, money, esc, I, Form: FormCtl, renderHome: () => { if (view === 'home') renderHome(); } };
-function goTo(g) { const [v, a] = String(g || 'home').split(':'); if (['home', 'bot', 'ab', 'mt5', 'stats', 'history', 'settings', 'users'].includes(v)) go(v, a); else go('home'); }
+function goTo(g) { const [v, a] = String(g || 'home').split(':'); if (['home', 'bot', 'ab', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'].includes(v)) go(v, a); else go('home'); }
 { let g0 = null; try { g0 = new URLSearchParams(location.search).get('go'); if (g0) history.replaceState(null, '', location.pathname); } catch (e) { } goTo(g0 || 'home'); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'go') goTo(e.data.go); });
 R.kick();

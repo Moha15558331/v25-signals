@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.29.0';
+const APP_VER = '4.29.1';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -534,7 +534,7 @@ const AB_SCHEMA = [
   { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] }];
 let abForm = null, abOpen = false, lastAbHero = '', lastAbRec = '';
 const abVals = p => Object.assign(stVals(p), { stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1,
-  ses_on: !!p.ses_on, ses_count: p.ses_count != null ? p.ses_count : 20, ses_tp: p.ses_tp != null ? p.ses_tp : 1, ses_sl: p.ses_sl != null ? p.ses_sl : 2.1, ses_pause: p.ses_pause != null ? p.ses_pause : 900, day_sl: +p.day_sl > 0 && +p.day_sl < 1e6 ? +p.day_sl : 2.1, ses_sl_ends_day: p.ses_sl_ends_day === true });
+  ses_on: !!p.ses_on, ses_count: p.ses_count != null ? p.ses_count : 20, ses_tp: p.ses_tp != null ? p.ses_tp : 1, ses_sl: p.ses_sl != null ? p.ses_sl : 2.1, ses_pause: p.ses_pause != null ? p.ses_pause : 900, day_sl: +p.day_sl > 0 && +p.day_sl < 1e6 ? +p.day_sl : +(p.ses_sl != null ? p.ses_sl : 2.1), ses_sl_ends_day: p.ses_sl_ends_day === true });
 let abRec = null; // v4.17: recovery sized by the server from live quotes (stakes, factor, worst)
 function abWorst(d) { const s = +d.stake, pct = +d.payout_pct, n = Math.round(+d.max_consec_losses), k = Math.max(1, Math.round(+d.max_stops || 1)); if (!(s > 0 && pct > 0 && n >= 1 && n <= 20)) return '';
   const r = abRec, same = r && r.stakes && r.stakes[0] === s && r.stakes.length === n;

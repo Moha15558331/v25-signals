@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.31.2';
+const APP_VER = '4.32.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -346,7 +346,7 @@ function mt5CardHtml() { const M = window.ATSMT5 && window.ATSMT5.data(); if (!M
   const e = M.ea || {}, t = e.today || {}, set = e.settings || {}, rec = e.recovery || {}, run = M.control === 'run', p = e.position;
   const [ct, cc] = window.ATSMT5.chip(M); const wr = t.trades ? Math.round(t.wins / t.trades * 100) + '%' : '—';
   return `<article class="bcard${run ? ' on' : ''}" data-bot="mt5">
-    <header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>${set.reverse ? 'Reversed · ' : ''}${set.lot_mode === 'auto' ? 'Auto lot' : esc(set.lots) + ' lot'} · ${esc(window.ATSMT5.symShort ? window.ATSMT5.symShort((e.symbol && e.symbol.name) || set.symbol || 'CFD') : ((e.symbol && e.symbol.name) || set.symbol || 'CFD'))}</small></div><span class="chip ${cc}">${esc(ct)}</span></header>
+    <header class="bc-h"><span class="mono">M5</span><div class="bc-t"><b>MT5</b><small>${set.reverse ? 'Reversed · ' : ''}${esc(set.lots)} lot · ${esc(String((e.symbol && e.symbol.name) || set.symbol || 'CFD').replace(/^Volatility /, 'V').replace(/ Index$/, ''))}</small></div><span class="chip ${cc}">${esc(ct)}</span></header>
     <div class="bc-m"><div><span class="eyebrow">Today</span><b class="${cls(t.pnl)}">${money(t.pnl || 0, true)}</b></div><div><span class="eyebrow">Trades</span><b>${t.trades || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${wr}</b></div><div><span class="eyebrow">Recovery</span><b>${rec.on ? `${rec.step || 0}/${rec.steps}` : 'Off'}</b></div></div>
     ${dayBar(t.pnl, set.day_sl, set.day_tp)}
     <div class="bc-s"><span>${esc(p ? `${p.dir === 'up' ? 'Buy' : 'Sell'} ${p.lots} open · ${money(p.profit, true)}` : noZone(e.reason || ''))}</span></div>

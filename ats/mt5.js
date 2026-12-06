@@ -17,7 +17,7 @@ const STATE = { in_trade: ['In a trade', 'live'], watching: ['Watching', 'live']
 const f = (k, label, type, unit, hint, show) => ({ k, label, type, unit, hint, show });
 const recOn = d => !!d.rec_on, sesOn = d => !!d.sessions_on;
 const SCHEMA = [
-  { title: 'Trade', fields: [f('lots', 'Lot size', 'n'), f('tp_usd', 'Take profit', 'n', '$'), f('sl_usd', 'Stop loss', 'n', '$'), f('reverse', 'Reverse signals', 'b'), f('max_minutes', 'Max trade time', 'i', 'min'), f('deviation', 'Max slippage', 'i', 'pts')] },
+  { title: 'Trade', fields: [f('symbol', 'Market', 's', '', 'Exact Deriv name'), f('lots', 'Lot size', 'n'), f('tp_usd', 'Take profit', 'n', '$'), f('sl_usd', 'Stop loss', 'n', '$'), f('reverse', 'Reverse signals', 'b'), f('max_minutes', 'Max trade time', 'i', 'min'), f('deviation', 'Max slippage', 'i', 'pts')] },
   { title: 'Loss recovery', fields: [f('rec_on', 'Recovery', 'b'), f('rec_factor', 'Factor', 'n', '×', '', recOn), f('rec_steps', 'Max steps', 'i', '', '', recOn), f('rec_max_lot', 'Max lot', 'n', '', '', recOn), f('rec_reset_win', 'Reset on any win', 'b', '', '', recOn)] },
   { title: 'Signal', fields: [f('conf', 'Agreement', 'i', '%'), f('min_score', 'Min score', 'n'), f('check_sec', 'Check every', 'i', 's')] },
   { title: 'Sessions', fields: [f('sessions_on', 'Sessions', 'b'), f('sessions', 'Sessions per day', 'i', '', '', sesOn), f('ses_tp', 'Session target', 'n', '$', '', sesOn), f('ses_sl', 'Session stop', 'n', '$', 'A session stop locks the bot for the rest of the day', sesOn), f('ses_pause', 'Pause between', 'i', 's', '', sesOn)] },
@@ -64,12 +64,12 @@ async function save() { const fm = M.form; if (!fm) return;
   M.busy = false; $('m5SaveBtn').disabled = false; await load(); render(); }
 function chip(d) { const e = d.ea || {}; return !d.running ? (d.service !== 'active' ? ['Terminal down', 'bad'] : !d.fresh ? ['No heartbeat', 'bad'] : STATE[e.state] || [e.state, '']) : d.control !== 'run' && e.state !== 'in_trade' ? ['Stopped', ''] : STATE[e.state] || [e.state || '—', '']; }
 function build(box) { box.innerHTML = `<div id="m5Err"></div><div class="mt5-grid"><div class="bot-col"><div id="m5Acc"></div><div id="m5Hero"></div><div id="m5Pos"></div><div id="m5Rec"></div><div id="m5Sig"></div><div id="m5Tr"></div></div>
-  <div class="bot-col"><div id="m5Mkt"></div><div id="m5Sim"></div><section class="card form-card"><div class="card-h"><h3>EA settings</h3><span class="muted" id="m5Acct"></span></div><form id="m5Form" autocomplete="off" onsubmit="return false"></form>
+  <div class="bot-col"><div id="m5Sim"></div><section class="card form-card"><div class="card-h"><h3>EA settings</h3><span class="muted" id="m5Acct"></span></div><form id="m5Form" autocomplete="off" onsubmit="return false"></form>
   <div class="save-row" id="m5Save" hidden><button type="button" class="btn ghost" id="m5Discard">Discard</button><button type="button" class="btn primary" id="m5SaveBtn">Save</button></div>
   <div class="row-btns"><button type="button" class="btn ghost sm" id="m5Reset">Reset today</button></div></section></div></div>`;
   $('m5Discard').onclick = () => { M.form.discard(); $('m5Save').hidden = true; }; $('m5SaveBtn').onclick = save; $('m5Reset').onclick = resetToday;
   box.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.id === 'mt5Toggle') toggle(); else if (b.id === 'mt5Close') closeNow(); else if (b.id === 'mt5ClearHist') clearHist(); else if (b.id === 'mt5ResetTop') resetToday(); else if (b.dataset.acct) switchAcct(b.dataset.acct); });
-  M.built = true; M.last = {}; M.mkBuilt = false; }
+  M.built = true; M.last = {}; }
 function put(id, html) { if (M.last[id] !== html) { M.last[id] = html; $(id).innerHTML = html; } }
 function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
   if (!M.d) { M.built = false; box.innerHTML = `<div class="card"><p class="muted">${esc(M.err || 'Loading…')}</p></div>`; return; }
@@ -122,73 +122,10 @@ function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
   put('m5Tr', `<section class="card"><div class="card-h"><h3>Recent trades</h3>${a.demo ? '<button type="button" class="link" id="mt5ClearHist">Clear</button>' : ''}</div><ul class="trades">${tr || '<li class="empty">No trades yet</li>'}</ul></section>`);
   if (!M.form) M.form = new window.ATSForm($('m5Form'), SCHEMA, set, { prefix: 'm5', onChange: fm => { $('m5Save').hidden = !fm.dirty; } });
   else M.form.patch(set);
-  const symRow = document.querySelector('#m5Form [data-row="symbol"]'); if (symRow) symRow.remove();
   M.form.setDisabled(M.busy && false);
   const acct = `${esc(a.server || '')} · ${d.age_s != null ? 'heartbeat ' + d.age_s + 's' : ''}`; if ($('m5Acct').textContent !== acct) $('m5Acct').textContent = acct;
   $('m5Reset').hidden = !a.demo;
-  renderMt5Sim(d); renderMkt(d); }
-/* v4.29: Market & lot card. Market list from GET /api/mt5/symbols (EA 1.4+), $ stop loss / take profit and Auto lot (lot_mode).
- * Preview: the EA's own per-market calc (ea.auto.markets) when it matches the draft, otherwise the same formula on the symbol specs (≈). */
-const symShort = n => String(n || '').replace(/^Volatility /, 'V').replace(/ Index$/, '');
-async function loadSyms(force) { if (!force && M.syms && Date.now() - M.symAt < 600000) return; M.symAt = Date.now();
-  try { const r = await R().api('GET', '/api/mt5/symbols'); if (r && Array.isArray(r.symbols) && r.symbols.length) { M.syms = r.symbols; M.mkBuilt = false; if (M.tab) render(); } } catch (e) { } }
-function mkCss() { if ($('m5MkCss')) return; const st = document.createElement('style'); st.id = 'm5MkCss';
-  st.textContent = '.mk{padding:0 16px 14px;display:grid;gap:8px}.mk-r{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}.mk-r>span,.mk-2 span{color:var(--muted,#8a8f98);font-size:12px}'
-    + '.mk select,.mk input[type=text]{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--line,rgba(127,127,127,.25));background:transparent;color:inherit;min-width:0}'
-    + '.mk select{max-width:62%}.mk-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mk-2 label{display:grid;gap:3px}.mk-2 input{width:100%;box-sizing:border-box}'
-    + '.mk-pv{margin:0;font-size:12px;line-height:1.4;color:var(--muted,#8a8f98)}.mk-pv b{color:var(--text,inherit);font-weight:600}.mk-pv.bad{color:var(--dn,#e5484d)}.mk .save-row{margin:0}';
-  document.head.appendChild(st); }
-function mkCalc(sp, mode, lots, slUsd, tpUsd, spread) { // mirrors AutoCalc in ATS_V25 1.4.1
-  const pt = +sp.point || 0.01, pu1 = +sp.tick_size > 0 ? +sp.tick_value / +sp.tick_size : 0, stop = (+sp.stops_level || 0) * pt, spr = +spread || 0;
-  if (!(pu1 > 0)) return { err: 'No price data for this market yet' };
-  const mS = (stop + spr) * 1.1 + 5 * pt, mT = Math.max(stop - spr, 0) * 1.1 + 5 * pt, mn = +sp.min_lot || 0, st = +sp.lot_step || 0, mx = +sp.max_lot || 1e9;
-  if (!(slUsd > 0) || !(tpUsd > 0)) return { err: 'Set a stop loss and take profit above $0' };
-  if (mode !== 'auto') { const L = Math.max(mn, +lots || mn), dS = slUsd / (pu1 * L), dT = tpUsd / (pu1 * L);
-    return { lots: L, sl: dS / pt, tp: dT / pt, slU: slUsd, tpU: tpUsd, bad: dS < mS || dT < mT ? `Below the broker minimum stop (${Math.round(mS / pt)} pts) at this lot · use Auto lot` : '' }; }
-  let L = Math.min(slUsd / (pu1 * mS), mT > 0 ? tpUsd / (pu1 * mT) : 1e18); if (st > 0) L = Math.floor(L / st + 1e-9) * st; L = Math.min(mx, L);
-  if (L < mn - 1e-12) { const atMin = Math.max(mS, slUsd / (pu1 * mn)) * pu1 * mn; if (atMin > slUsd * 1.5 + 1e-9) return { err: `Min lot ${mn} needs a $${atMin.toFixed(2)} stop here · raise the stop loss` }; L = mn; }
-  const pu = pu1 * L, dS = Math.max(mS, slUsd / pu), dT = Math.max(mT, tpUsd / pu); return { lots: L, sl: dS / pt, tp: dT / pt, slU: dS * pu, tpU: dT * pu };
-}
-function mkRead() { const n = x => { const v = +String(x || '').replace(',', '.'); return isFinite(v) ? v : NaN; };
-  return { symbol: $('m5MkSym').value, lot_mode: $('m5MkAuto').checked ? 'auto' : 'fixed', sl_usd: n($('m5MkSL').value), tp_usd: n($('m5MkTP').value) }; }
-function mkPreview() { const d = M.d || {}, e = d.ea || {}, set = e.settings || {}, v = mkRead(), pv = $('m5MkPv'); if (!pv) return;
-  const syms = M.syms || [], sp = syms.find(x => x.name === v.symbol) || (e.symbol && e.symbol.name === v.symbol ? e.symbol : null);
-  const exact = ((e.auto && e.auto.markets) || []).find(x => x.symbol === v.symbol);
-  let r;
-  if (exact && v.lot_mode === 'auto' && set.lot_mode === 'auto' && +set.sl_usd === v.sl_usd && +set.tp_usd === v.tp_usd) r = exact.ok ? { lots: exact.lots, sl: exact.sl_points, tp: exact.tp_points, slU: exact.sl_usd, tpU: exact.tp_usd } : { err: exact.skip };
-  else if (sp) { r = mkCalc(sp, v.lot_mode, set.lots, v.sl_usd, v.tp_usd, e.symbol && e.symbol.name === v.symbol ? e.symbol.spread_price : 0); r.est = !(e.symbol && e.symbol.name === v.symbol); }
-  else r = { err: 'Specs load once the EA lists this market' };
-  const html = r.err ? esc(r.err) : `${r.est ? '≈ ' : ''}Lot <b>${+(+r.lots).toFixed(3)}</b> · SL <b>${Math.round(r.sl)}</b> pts ${money(r.slU)} · TP <b>${Math.round(r.tp)}</b> pts ${money(r.tpU)}${r.bad ? ' · ' + esc(r.bad) : ''}`;
-  pv.className = 'mk-pv' + (r.err || r.bad ? ' bad' : ''); if (pv.innerHTML !== html) pv.innerHTML = html; }
-function renderMkt(d) { const box = $('m5Mkt'); if (!box) return; const e = d.ea || {}, set = e.settings || {};
-  if (!('lot_mode' in set)) { if (box.innerHTML) box.innerHTML = ''; return; } // EA older than 1.4.1
-  mkCss(); loadSyms();
-  if (!M.mkBuilt) { const cur = set.symbol || (e.symbol && e.symbol.name) || '', list = (M.syms || []).map(x => x.name); if (cur && !list.includes(cur)) list.unshift(cur);
-    const groups = {}; for (const n of list) { const sp = (M.syms || []).find(x => x.name === n); const g = sp && sp.path ? String(sp.path).split(/[\\/]/)[0] : 'Markets'; (groups[g] = groups[g] || []).push(n); }
-    const opts = Object.keys(groups).map(g => `<optgroup label="${esc(g)}">${groups[g].map(n => `<option value="${esc(n)}">${esc(symShort(n))}</option>`).join('')}</optgroup>`).join('');
-    box.innerHTML = `<section class="card"><div class="card-h"><h3>Market &amp; lot</h3><span class="muted">EA ${esc(e.version || '')}</span></div><div class="mk">
-      <label class="mk-r"><span>Market</span><select id="m5MkSym">${opts}</select></label>
-      <label class="mk-r"><span>Auto lot</span><input type="checkbox" id="m5MkAuto"></label>
-      <div class="mk-2"><label><span>Stop loss $</span><input type="text" inputmode="decimal" id="m5MkSL"></label><label><span>Take profit $</span><input type="text" inputmode="decimal" id="m5MkTP"></label></div>
-      <p class="mk-pv" id="m5MkPv"></p>
-      <div class="save-row" id="m5MkSave" hidden><button type="button" class="btn ghost sm" id="m5MkUndo">Discard</button><button type="button" class="btn primary sm" id="m5MkOk">Save</button></div></div></section>`;
-    M.mkBuilt = true; M.mkDirty = false;
-    const dirty = () => { M.mkDirty = true; $('m5MkSave').hidden = false; mkPreview(); };
-    ['m5MkSym', 'm5MkAuto'].forEach(id => $(id).onchange = dirty); ['m5MkSL', 'm5MkTP'].forEach(id => $(id).oninput = dirty);
-    $('m5MkUndo').onclick = () => { M.mkDirty = false; $('m5MkSave').hidden = true; mkFill(true); };
-    $('m5MkOk').onclick = mkSave; mkFill(true); }
-  else mkFill(false);
-  mkPreview(); }
-function mkFill(force) { if (M.mkDirty && !force) return; const set = (M.d && M.d.ea && M.d.ea.settings) || {}, act = document.activeElement;
-  const put_ = (id, v, prop = 'value') => { const el = $(id); if (el && el !== act && el[prop] !== v) el[prop] = v; };
-  put_('m5MkSym', String(set.symbol || '')); put_('m5MkAuto', set.lot_mode === 'auto', 'checked'); put_('m5MkSL', String(+set.sl_usd)); put_('m5MkTP', String(+set.tp_usd)); }
-async function mkSave() { const v = mkRead(); if (!(v.sl_usd > 0) || !(v.tp_usd > 0) || !v.symbol) { A().toast({ level: 'error', title: 'Set a market, stop loss and take profit' }); return; }
-  const cur = (M.d && M.d.ea && M.d.ea.settings) || {}, fm = M.form; $('m5MkOk').disabled = true;
-  try { M.d = await R().api('POST', '/api/mt5/settings', Object.assign({}, cur, v)); M.mkDirty = false; $('m5MkSave').hidden = true;
-    if (fm && !fm.dirty) fm.saved((M.d.ea && M.d.ea.settings) || Object.assign({}, fm.draft, v));
-    A().toast({ level: 'win', title: 'MT5 market saved', text: `${symShort(v.symbol)} · ${v.lot_mode === 'auto' ? 'Auto lot' : 'Fixed lot'}` }); render();
-  } catch (e) { A().toast({ level: 'error', title: e.message }); }
-  const b = $('m5MkOk'); if (b) b.disabled = false; }
+  renderMt5Sim(d); }
 function mt5SimFocused() {
   const box = $('m5Sim'); if (!box) return false;
   const el = document.activeElement;
@@ -246,7 +183,7 @@ async function saveSymbol(name) {
     return true;
   } catch (e) { A().toast({ level: 'error', title: e.message }); return false; }
 }
-window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy: () => M.busy, form: () => M.form, saveSymbol, symShort };
+window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy: () => M.busy, form: () => M.form, saveSymbol };
 loop();
 })();
 

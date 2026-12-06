@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.33.0';
+const APP_VER = '4.34.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -280,6 +280,8 @@ function dgSchema(id) {
 let view = 'home', botId = 'ats';
 const VIEWS = ['home', 'bot', 'ab', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'];
 /* v4.30.0 Bot Builder: its page and Blockly load on first open */
+let d1Loading = null; function loadDaily1() { if (window.ATSDaily1) return Promise.resolve(); if (!d1Loading) d1Loading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'daily1.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { d1Loading = null; rej(new Error('Could not load Daily $1')); }; document.head.appendChild(sc); }); return d1Loading; }
+function d1Hook() { loadDaily1().then(() => { if (view === 'ab') window.ATSDaily1.render(); }).catch(() => { }); } /* v4.34.0 ATS Bot strategy picker: Higher/Lower or Daily $1 */
 let bldLoading = null; function loadBuilder() { if (window.ATSBuilder) return Promise.resolve(); if (!bldLoading) bldLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'builder.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { bldLoading = null; rej(new Error('Could not load the Bot Builder')); }; document.head.appendChild(sc); }); return bldLoading; }
 { const tb = $('tabbar'), m5 = tb && tb.querySelector('[data-go="mt5"]'); if (tb && !tb.querySelector('[data-go="builder"]')) { const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.go = 'builder'; bt.innerHTML = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="6" rx="1.5"/><rect x="13" y="14" width="7" height="6" rx="1.5"/><path d="M7.5 10v4.5a2 2 0 0 0 2 2H13M16.5 14V9.5a2 2 0 0 0-2-2H11"/></svg><span>Builder</span>'; if (m5 && m5.nextSibling) tb.insertBefore(bt, m5.nextSibling); else tb.appendChild(bt); } }
 function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && botId === 'atsbot') v = 'ab'; else if (v === 'ab') botId = 'atsbot'; view = v; if (window.ATSMT5) window.ATSMT5.show(v === 'mt5', v === 'home');
@@ -602,7 +604,7 @@ function renderAB() { const st = R.st; if (!st) return; const x = botOf(st, 'ats
   if (rec !== lastAbRec) { lastAbRec = rec; $('abRecent').innerHTML = rec; }
   $('abClear').hidden = !x.recent.length || x.on; $('abClear').disabled = R.busy;
   const sub = td.trades ? `${td.trades} trade${td.trades === 1 ? '' : 's'} today` : x.recent.length ? 'Recent trades' : 'No trades yet'; if ($('abActSub').textContent !== sub) $('abActSub').textContent = sub;
-  abRec = x.ab.recovery || abRec; abMountForm(x); abForm.patch(abVals(x.params)); abForm.setDisabled(x.on); $('abLock').hidden = !x.on; if (!abForm.dirty) $('abWorst').textContent = abWorst(abVals(x.params)); }
+  abRec = x.ab.recovery || abRec; abMountForm(x); abForm.patch(abVals(x.params)); abForm.setDisabled(x.on); $('abLock').hidden = !x.on; if (!abForm.dirty) $('abWorst').textContent = abWorst(abVals(x.params)); d1Hook(); }
 
 /* ---------- stats ---------- */
 let statsBot = 'all', histBot = 'all';

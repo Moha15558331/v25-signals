@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.32.0';
+const APP_VER = '4.33.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -170,7 +170,10 @@ class FormCtl {
   rows() { return this.schema.flatMap(g => g.fields); }
   ctl(f) { const v = this.draft[f.k], id = `${this.opts.prefix || 'f'}_${f.k}`;
     if (f.type === 'b') return `<label class="switch"><input type="checkbox" id="${id}" data-k="${f.k}"${v === true || v === 1 || v === '1' || v === 'true' ? ' checked' : ''}><span></span></label>`;
-    if (f.type === 'sel') return `<select id="${id}" data-k="${f.k}">${(typeof f.opts === 'function' ? f.opts(this.draft) : f.opts).map(o => `<option value="${esc(o[0])}"${String(o[0]) === String(v) ? ' selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+    if (f.type === 'sel') { const opts = (typeof f.opts === 'function' ? f.opts(this.draft) : f.opts) || []; let html = '', last = null, open = false;
+      for (const o of opts) { if (o[2] != null && o[2] !== last) { if (open) html += '</optgroup>'; html += `<optgroup label="${esc(o[2])}">`; last = o[2]; open = true; }
+        html += `<option value="${esc(o[0])}"${String(o[0]) === String(v) ? ' selected' : ''}>${esc(o[1])}</option>`; }
+      if (open) html += '</optgroup>'; return `<select id="${id}" data-k="${f.k}">${html}</select>`; }
     const num = f.type === 'n' || f.type === 'i';
     return `<span class="inp${num ? '' : ' wide'}">${f.unit === '$' ? '<i>$</i>' : ''}<input id="${id}" type="text" ${num ? `inputmode="${f.type === 'i' ? 'numeric' : 'decimal'}"` : 'autocapitalize="off"'} autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-k="${f.k}" value="${esc(v == null ? '' : v)}">${f.unit && f.unit !== '$' ? `<i>${esc(f.unit)}</i>` : ''}</span>`; }
   build() {

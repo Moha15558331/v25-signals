@@ -14,19 +14,73 @@ const dur = s => s < 60 ? Math.max(1, Math.round(s)) + 's' : s < 3600 ? Math.rou
 const UP = '<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>', DN = '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
 const STATE = { in_trade: ['In a trade', 'live'], watching: ['Watching', 'live'], pause: ['Between sessions', 'warn'], locked: ['Day locked', 'ok'], stopped: ['Day stopped', 'bad'],
   halted: ['Halted', 'bad'], off: ['Stopped', ''], algo_off: ['Algo off', 'bad'], connecting: ['Connecting', 'warn'], refused: ['Refused', 'bad'], starting: ['Starting', 'warn'] };
-const f = (k, label, type, unit, hint, show) => ({ k, label, type, unit, hint, show });
+const f = (k, label, type, unit, hint, show, opts) => ({ k, label, type, unit, hint, show, opts });
 const recOn = d => !!d.rec_on, sesOn = d => !!d.sessions_on;
 const SCHEMA = [
-  { title: 'Trade', fields: [f('symbol', 'Market', 's', '', 'Exact Deriv name'), f('lots', 'Lot size', 'n'), f('tp_usd', 'Take profit', 'n', '$'), f('sl_usd', 'Stop loss', 'n', '$'), f('reverse', 'Reverse signals', 'b'), f('max_minutes', 'Max trade time', 'i', 'min'), f('deviation', 'Max slippage', 'i', 'pts')] },
+  { title: 'Trade', fields: [f('symbol', 'Market', 'sel', '', '', null, marketOpts), f('lots', 'Lot size', 'n'), f('tp_usd', 'Take profit', 'n', '$'), f('sl_usd', 'Stop loss', 'n', '$'), f('reverse', 'Reverse signals', 'b'), f('max_minutes', 'Max trade time', 'i', 'min'), f('deviation', 'Max slippage', 'i', 'pts')] },
   { title: 'Loss recovery', fields: [f('rec_on', 'Recovery', 'b'), f('rec_factor', 'Factor', 'n', '×', '', recOn), f('rec_steps', 'Max steps', 'i', '', '', recOn), f('rec_max_lot', 'Max lot', 'n', '', '', recOn), f('rec_reset_win', 'Reset on any win', 'b', '', '', recOn)] },
   { title: 'Signal', fields: [f('conf', 'Agreement', 'i', '%'), f('min_score', 'Min score', 'n'), f('check_sec', 'Check every', 'i', 's')] },
   { title: 'Sessions', fields: [f('sessions_on', 'Sessions', 'b'), f('sessions', 'Sessions per day', 'i', '', '', sesOn), f('ses_tp', 'Session target', 'n', '$', '', sesOn), f('ses_sl', 'Session stop', 'n', '$', 'A session stop locks the bot for the rest of the day', sesOn), f('ses_pause', 'Pause between', 'i', 's', '', sesOn)] },
   { title: 'Daily limits', fields: [f('day_tp', 'Daily lock', 'n', '$'), f('day_sl', 'Daily stop', 'n', '$'), f('max_losses', 'Loss-streak halt', 'i'), f('smart_cap', 'Cut SL to room left', 'b')] },
   { title: 'EA', fields: [f('magic', 'Magic number', 'i'), f('tz_offset', 'Day-reset offset', 'i', 's')] },
 ];
-const M = { d: null, err: null, at: 0, busy: false, tab: false, home: true, t: null, form: null, built: false, last: {} };
+const M = { d: null, err: null, at: 0, busy: false, tab: false, home: true, t: null, form: null, built: false, last: {}, markets: [], mktAt: 0 };
+const symShort = n => String(n || '').replace(/^Volatility /, 'V').replace(/ Index$/, '');
+function marketOpts() {
+  const list = (M.markets || []).map(x => x.name || x);
+  const cur = ((M.d && M.d.ea && M.d.ea.settings) || {}).symbol || (M.d && M.d.ea && M.d.ea.symbol && M.d.ea.symbol.name) || '';
+  if (cur && !list.includes(cur)) list.unshift(cur);
+  const groups = {};
+  for (const n of list) {
+    const sp = (M.markets || []).find(x => x.name === n);
+    const g = sp && sp.path ? String(sp.path).split(/[\\/]/)[0] : 'Markets';
+    (groups[g] = groups[g] || []).push(n);
+  }
+  const opts = [];
+  for (const g of Object.keys(groups)) for (const n of groups[g]) opts.push([n, symShort(n), g]);
+  return opts.length ? opts : (cur ? [[cur, symShort(cur), 'Markets']] : []);
+}
+async function loadMarkets(force) {
+  if (!force && M.markets && M.markets.length && Date.now() - M.mktAt < 600000) return;
+  try {
+    const r = await R().api('GET', '/api/mt5/symbols');
+    if (r && Array.isArray(r.symbols) && r.symbols.length) { M.markets = r.symbols; M.mktAt = Date.now(); }
+  } catch (e) { }
+}
+function lotWarnMsg(set, e) {
+  const n = +((set && set.lots) || 0), name = (set && set.symbol) || (e && e.symbol && e.symbol.name) || '';
+  if (e && e.lot_warn) return String(e.lot_warn);
+  const sp = (M.markets || []).find(x => x.name === name) || (e && e.symbol && e.symbol.name === name ? e.symbol : null);
+  if (!(n > 0) || !sp) return '';
+  const mn = +sp.min_lot || 0, st = +sp.lot_step || 0, mx = +sp.max_lot || 0;
+  if (mn && n + 1e-12 < mn) return `Lot ${n} is below this market's minimum ${mn}`;
+  if (mx && n > mx + 1e-12) return `Lot ${n} is above this market's maximum ${mx}`;
+  if (st > 0) { const q = Math.round(n / st) * st; if (Math.abs(q - n) > st * 1e-6 + 1e-12) return `Lot ${n} is not a step of ${st} on this market`; }
+  return '';
+}
+function showLotWarn() {
+  const row = document.querySelector('#m5Form [data-row="lots"]'); if (!row) return;
+  let w = row.querySelector('.lot-warn');
+  if (!w) { w = document.createElement('p'); w.className = 'lot-warn'; w.style.cssText = 'margin:6px 0 0;font-size:12px;line-height:1.35;color:var(--dn,#e5484d);grid-column:1/-1'; row.appendChild(w); }
+  const e = (M.d && M.d.ea) || {}, set = (M.form && M.form.draft) || e.settings || {};
+  const msg = lotWarnMsg(set, e);
+  w.hidden = !msg; if (w.textContent !== msg) w.textContent = msg;
+}
+function refreshMarketSel() {
+  const sel = document.querySelector('#m5Form [data-k="symbol"]'); if (!sel || sel.tagName !== 'SELECT' || sel === document.activeElement) return;
+  const v = (M.form && M.form.draft && M.form.draft.symbol) || sel.value;
+  const opts = marketOpts();
+  let html = '', last = null, open = false;
+  for (const o of opts) {
+    if (o[2] != null && o[2] !== last) { if (open) html += '</optgroup>'; html += `<optgroup label="${esc(o[2])}">`; last = o[2]; open = true; }
+    html += `<option value="${esc(o[0])}">${esc(o[1])}</option>`;
+  }
+  if (open) html += '</optgroup>';
+  if (sel.innerHTML !== html) { sel.innerHTML = html; if (v) sel.value = v; }
+}
+
 async function load() { const r = R(); if (!r || !r.hasKey()) { M.err = 'Connect your server on Home first'; return; }
-  try { M.d = await r.api('GET', '/api/mt5'); M.err = null; M.at = Date.now(); } catch (e) { M.err = e.message; } }
+  try { M.d = await r.api('GET', '/api/mt5'); M.err = null; M.at = Date.now(); await loadMarkets(); } catch (e) { M.err = e.message; } }
 function after() { if (M.tab) render(); else if (A()) A().renderHome(); }
 function loop() { clearTimeout(M.t); if (!M.tab && !M.home) return;
   (async () => { if (!document.hidden) { await load(); after(); } const pos = M.d && M.d.ea && M.d.ea.position; M.t = setTimeout(loop, M.tab ? (pos ? 2000 : 4000) : 8000); })(); }
@@ -55,7 +109,9 @@ async function clearHist() { if (!isDemo()) { A().toast({ level: 'error', title:
   if (run || open) { A().toast({ level: 'error', title: open ? 'Close or wait for the open trade first' : 'Stop the MT5 bot first' }); return; }
   if (await A().ask({ title: 'Clear history?', text: 'MT5 trades disappear from this app and today’s P/L is reset. The Deriv statement is not changed.', ok: 'Clear', danger: true })) act('/api/mt5/history/clear', {}, 'History cleared'); }
 async function save() { const fm = M.form; if (!fm) return;
-  if (Object.values(fm.changes()).some(v => v === '' || (typeof v === 'number' && isNaN(v)))) { A().toast({ level: 'error', title: 'Fill in every field' }); return; }
+  const ch = fm.changes();
+  if (ch.symbol && M.d && M.d.ea && M.d.ea.position) { A().toast({ level: 'error', title: 'Close or wait for the open trade first' }); return; }
+  if (Object.values(ch).some(v => v === '' || (typeof v === 'number' && isNaN(v)))) { A().toast({ level: 'error', title: 'Fill in every field' }); return; }
   M.busy = true; $('m5SaveBtn').disabled = true;
   try { M.d = await R().api('POST', '/api/mt5/settings', Object.assign({}, fm.draft)); fm.saved((M.d.ea && M.d.ea.settings) || fm.draft); $('m5Save').hidden = true;
     A().toast({ level: 'win', title: 'MT5 settings saved', text: 'The EA applies them live' });
@@ -120,8 +176,9 @@ function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
     <div class="tfs">${['m1', 'm5', 'm15', 'h1'].map(k => `<span class="${cls(g.tf && g.tf[k])}">${k.toUpperCase()}<b>${g.tf && g.tf[k] != null ? (g.tf[k] > 0 ? '+' : '') + (+g.tf[k]).toFixed(2) : '—'}</b></span>`).join('')}<span class="${cls(g.core)}">Core<b>${g.core != null ? (g.core > 0 ? '+' : '') + (+g.core).toFixed(2) : '—'}</b></span></div>`}</section>`);
   const tr = (e.trades || []).slice(0, 12).map(x => `<li><span class="t-ico ${x.dir === 'up' ? 'u' : 'd'}">${x.dir === 'up' ? UP : DN}</span><div class="t-main"><b>${x.dir === 'up' ? 'Buy' : 'Sell'} ${esc(x.lots)}${/\br[1-9]/.test(x.comment || '') ? `<span class="tag">${esc((x.comment.match(/\br([1-9]\d*)/) || [])[0])}</span>` : ''}</b><small>${tm(x.open_t)} · ${dur(x.close_t - x.open_t)}</small></div><div class="amt ${cls(x.profit)}">${money(x.profit, true)}</div></li>`).join('');
   put('m5Tr', `<section class="card"><div class="card-h"><h3>Recent trades</h3>${a.demo ? '<button type="button" class="link" id="mt5ClearHist">Clear</button>' : ''}</div><ul class="trades">${tr || '<li class="empty">No trades yet</li>'}</ul></section>`);
-  if (!M.form) M.form = new window.ATSForm($('m5Form'), SCHEMA, set, { prefix: 'm5', onChange: fm => { $('m5Save').hidden = !fm.dirty; } });
+  if (!M.form) M.form = new window.ATSForm($('m5Form'), SCHEMA, set, { prefix: 'm5', onChange: fm => { $('m5Save').hidden = !fm.dirty; showLotWarn(); } });
   else M.form.patch(set);
+  refreshMarketSel(); showLotWarn();
   M.form.setDisabled(M.busy && false);
   const acct = `${esc(a.server || '')} · ${d.age_s != null ? 'heartbeat ' + d.age_s + 's' : ''}`; if ($('m5Acct').textContent !== acct) $('m5Acct').textContent = acct;
   $('m5Reset').hidden = !a.demo;
@@ -183,7 +240,7 @@ async function saveSymbol(name) {
     return true;
   } catch (e) { A().toast({ level: 'error', title: e.message }); return false; }
 }
-window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy: () => M.busy, form: () => M.form, saveSymbol };
+window.ATSMT5 = { show, render, load, data: () => M.d, chip, toggle, stop, busy: () => M.busy, form: () => M.form, saveSymbol, symShort };
 loop();
 })();
 

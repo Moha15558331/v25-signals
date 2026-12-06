@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.34.0';
+const APP_VER = '4.35.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -93,6 +93,7 @@ const evIcon = l => ({ win: I.check, loss: I.x, error: I.alert, warn: I.swap, lo
 /* ---------- bots ---------- */
 const BOTS = [
   { id: 'atsbot', name: 'ATS Bot', mono: 'AB', kind: 'ab' },
+  { id: 'daily1', name: 'Daily $1', mono: 'D1', kind: 'd1' },
   { id: 'ats', name: 'Rise and Fall', mono: 'RF', kind: 'rf' },
   { id: 'evenodd', name: 'Even/Odd', mono: 'EO', kind: 'dg' },
   { id: 'overunder', name: 'Over/Under', mono: 'OU', kind: 'dg' },
@@ -111,6 +112,13 @@ function botOf(st, id) {
     return { id, name: 'Rise and Fall', mono: 'RF', running: b.running, open: b.open, on: !!(b.running || b.open), state: b.state, msg: b.msg, halt: b.halt_reason, day: v.day || {}, ses: v.sessions, params: p, next: v.next,
       step: v.step || 0, recent: v.recent || [], stats: v.stats || {}, pos: v.position, signal: v.signal, skip: v.last_skip, view: v, started_at: b.started_at || v.started_at,
       market: `V25 (1s) · ${p.cycle === 'ticks' ? p.ticks + ' ticks' : (p.cycle || '5m') + ' candles'}`, contract: 'Rise / Fall' }; }
+  if (id === 'daily1') { const v = st.daily1; if (!v) return null; const td = v.today || {}, stt = v.stats || {};
+    return { id, name: 'Daily $1', mono: 'D1', running: !!v.running, open: !!v.trade, on: !!v.on, state: v.state, msg: v.msg, halt: v.halt_reason,
+      day: { pnl: +td.pnl || 0, trades: td.trades || 0, wins: td.wins || 0, losses: td.losses || 0, state: v.lock ? 'locked' : 'trading' },
+      params: { stake: 1 }, ses: null, next: null, step: 0,
+      recent: (v.recent || []).map(r => ({ t: r.t1 || r.t0, type: r.side > 0 ? 'MULTUP' : 'MULTDOWN', stake: 1, profit: r.pnl, status: 'settled', mode: r.mode, bot_id: 'daily1' })),
+      stats: { n: stt.trades || 0, wins: stt.wins || 0, losses: stt.losses || 0, winrate: stt.trades ? stt.wins / stt.trades : 0, pnl: stt.pnl || 0 },
+      pos: v.trade || null, started_at: v.started_at, market: 'V25 (1s) · ×160', contract: 'Up / Down', d1: v }; }
   const v = (st.bots || {})[id]; if (!v) return null; const p = v.effective || v.params || {};
   if (id === 'atsbot') { const ab = v.ab || { run: {}, today: {} };
     return { id, name: 'ATS Bot', mono: 'AB', running: v.running, open: v.open, on: v.on, state: v.state, msg: v.msg, halt: v.halt_reason, day: v.day || {}, ses: v.sessions, params: p, next: v.next, step: v.step || 0,
@@ -278,16 +286,17 @@ function dgSchema(id) {
 
 /* ---------- navigation ---------- */
 let view = 'home', botId = 'ats';
-const VIEWS = ['home', 'bot', 'ab', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'];
+const VIEWS = ['home', 'bot', 'ab', 'd1', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'];
 /* v4.30.0 Bot Builder: its page and Blockly load on first open */
 let d1Loading = null; function loadDaily1() { if (window.ATSDaily1) return Promise.resolve(); if (!d1Loading) d1Loading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'daily1.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { d1Loading = null; rej(new Error('Could not load Daily $1')); }; document.head.appendChild(sc); }); return d1Loading; }
-function d1Hook() { loadDaily1().then(() => { if (view === 'ab') window.ATSDaily1.render(); }).catch(() => { }); } /* v4.34.0 ATS Bot strategy picker: Higher/Lower or Daily $1 */
+loadDaily1().then(() => { lastCards = ''; if (view === 'home') renderHome(); }).catch(() => { });
 let bldLoading = null; function loadBuilder() { if (window.ATSBuilder) return Promise.resolve(); if (!bldLoading) bldLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'builder.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { bldLoading = null; rej(new Error('Could not load the Bot Builder')); }; document.head.appendChild(sc); }); return bldLoading; }
 { const tb = $('tabbar'), m5 = tb && tb.querySelector('[data-go="mt5"]'); if (tb && !tb.querySelector('[data-go="builder"]')) { const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.go = 'builder'; bt.innerHTML = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="6" rx="1.5"/><rect x="13" y="14" width="7" height="6" rx="1.5"/><path d="M7.5 10v4.5a2 2 0 0 0 2 2H13M16.5 14V9.5a2 2 0 0 0-2-2H11"/></svg><span>Builder</span>'; if (m5 && m5.nextSibling) tb.insertBefore(bt, m5.nextSibling); else tb.appendChild(bt); } }
-function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && botId === 'atsbot') v = 'ab'; else if (v === 'ab') botId = 'atsbot'; view = v; if (window.ATSMT5) window.ATSMT5.show(v === 'mt5', v === 'home');
+function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && botId === 'atsbot') v = 'ab'; else if (v === 'ab') botId = 'atsbot'; if (v === 'bot' && botId === 'daily1') v = 'd1'; else if (v === 'd1') botId = 'daily1'; view = v; if (window.ATSMT5) window.ATSMT5.show(v === 'mt5', v === 'home');
   for (const x of VIEWS) { const el = $('v-' + x); if (el) el.hidden = x !== v; }
+  if (v === 'd1') loadDaily1().then(() => { if (view === 'd1') window.ATSDaily1.render(); }).catch(e => toast({ level: 'error', title: e.message }));
   if (v === 'builder') loadBuilder().then(() => { if (view === 'builder') window.ATSBuilder.show(true); }).catch(e => toast({ level: 'bad', title: e.message }));
-  const tab = v === 'bot' || v === 'ab' ? 'home' : v; document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
+  const tab = v === 'bot' || v === 'ab' || v === 'd1' ? 'home' : v; document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
   R.wantHist = v === 'history' ? histBot : v === 'bot' || v === 'ab' ? null : R.wantHist;
   if (v === 'history') R.refresh(true).catch(() => { });
   window.scrollTo({ top: 0 }); render(); }
@@ -334,7 +343,7 @@ function dayBar(pnl, stop, lock) { stop = Math.max(0.01, +stop || 1); lock = Mat
 function sesDots(ss, ds) { if (!ss || !ss.on || !ss.count) return ''; const log = ss.log || [];
   return `<div class="sdots" title="Sessions">${Array.from({ length: ss.count }, (_, i) => { const lg = log[i]; const c = lg ? (lg.pnl > 0 ? 'w' : 'l') : i + 1 === ss.current && ds === 'trading' ? 'c' : ''; return `<i class="${c}"></i>`; }).join('')}<span>${Math.min(ss.done, ss.count)}/${ss.count}</span></div>`; }
 function botLine(x) { if (!x.on) return x.halt ? 'Halted: ' + noZone(x.halt) : x.state === 'halted' ? noZone(x.msg || 'Halted') : 'Ready'; if (x.pos) return `${sideLabel(x.pos.type, x.pos.barrier) || (x.pos.dir === 'up' ? 'Rise' : 'Fall')} open · ${money(x.pos.stake)}`; return noZone(x.msg || 'Watching'); }
-function cardHtml(x, real) { if (x.id === 'atsbot') return abCardHtml(x, real); const [cc, ct] = stateChip(x); const d = x.day || {}; const demoOnly = real && x.id !== 'ats';
+function cardHtml(x, real) { if (x.id === 'atsbot') return abCardHtml(x, real); if (x.id === 'daily1') return window.ATSDaily1 ? window.ATSDaily1.cardHtml(x, real) : ''; const [cc, ct] = stateChip(x); const d = x.day || {}; const demoOnly = real && x.id !== 'ats';
   const wr = d.trades ? Math.round((d.wins || 0) / d.trades * 100) + '%' : '—';
   return `<article class="bcard${x.on ? ' on' : ''}" data-bot="${x.id}">
     <header class="bc-h"><span class="mono">${x.mono}</span><div class="bc-t"><b>${esc(x.name)}</b><small>${esc(x.contract)} · ${esc(x.market)}</small></div><span class="chip ${cc}">${ct}</span></header>
@@ -366,7 +375,7 @@ function renderHome() {
   const mt5On = hasMt5Ui() && !!(M && M.control === 'run'); const running = bots.filter(x => x.on).length + (mt5On ? 1 : 0);
   const sum = `<div class="sm"><span class="eyebrow">Balance</span><b>${money(st.account.balance)}</b><small>${real ? 'Real' : 'Demo'} · ${esc(st.account.prefix || '')}</small></div>
     <div class="sm"><span class="eyebrow">Today</span><b class="${cls(todayAll)}">${money(todayAll, true)}</b><small>${trades} trade${trades === 1 ? '' : 's'} · Deriv bots</small></div>
-    <div class="sm"><span class="eyebrow">Running</span><b>${running}<em>/6</em></b><small>${M && M.ea && M.ea.today ? 'MT5 ' + money(M.ea.today.pnl || 0, true) : 'bots'}</small></div>`;
+    <div class="sm"><span class="eyebrow">Running</span><b>${running}<em>/7</em></b><small>${M && M.ea && M.ea.today ? 'MT5 ' + money(M.ea.today.pnl || 0, true) : 'bots'}</small></div>`;
   if ($('summary').innerHTML !== sum) $('summary').innerHTML = sum;
   const html = bots.map(x => cardHtml(x, real)).join('') + (hasMt5Ui() ? mt5CardHtml() : '');
   if (html !== lastCards) { lastCards = html; $('bots').innerHTML = html;
@@ -380,6 +389,7 @@ function renderHome() {
   $('statusTxt').textContent = R.err ? 'Offline · ' + R.err : `Server v${st.version} · ${st.feed === 'open' ? 'feed live' : 'feed ' + st.feed}${age != null && age > 15 ? ' · ' + age + 's ago' : ''}`;
   $('statusLine').className = 'status-line' + (R.err ? ' err' : ' ok'); }
 async function startStop(id) { const st = R.st; if (!st) return; const x = botOf(st, id); if (!x) return;
+  if (id === 'daily1') { if (window.ATSDaily1) return window.ATSDaily1.startStop(); return; }
   if (x.on) { try { await R.stop(id); toast({ level: 'info', title: x.name + ' stopping', text: x.open ? 'Waiting for the open trade to settle' : '' }); } catch (e) { errToast(e); } return; }
   if (id === 'ats' && isReal(st)) { if (!(await ask({ title: 'Start on real money?', text: 'Rise and Fall will trade your real balance.', real: true, ok: 'Start' }))) return; }
   if (id === 'atsbot' && isReal(st)) { const p = x.params; if (!(await ask({ title: 'Start ATS Bot on real money?', text: p.ses_on ? `It trades your real balance: ${money(p.stake)} stake, ${p.ses_count} sessions of +${money(p.ses_tp)} / −${money(p.ses_sl)}, daily lock +${money(p.day_tp || p.target)} / stop −${money(p.day_sl)}.` : `It trades your real balance: ${money(p.stake)} stake, ×${p.mg_factor} after a loss, stops for the day at +${money(p.target)} or when the daily loss cap is reached.`, real: true, ok: 'Start on Real' }))) return; }
@@ -395,7 +405,7 @@ $('stopAll').onclick = stopAllNow; $('stopTop').onclick = stopAllNow;
 
 /* ---------- trade rows ---------- */
 function tradeRow(h, showBot) { const t = h.type || h.contract_type, set = h.status === 'settled' || h.status === 'won' || h.status === 'lost' || (h.profit != null && h.status !== 'open');
-  const b = BOT[h.bot_id] || BOT.ats; const up = t === 'CALL' || t === 'DIGITOVER' || t === 'DIGITEVEN' || t === 'DIGITMATCH';
+  const b = BOT[h.bot_id] || BOT.ats; const up = t === 'CALL' || t === 'DIGITOVER' || t === 'DIGITEVEN' || t === 'DIGITMATCH' || t === 'MULTUP';
   const glyph = t === 'CALL' ? I.up : t === 'PUT' ? I.down : t === 'DIGITEVEN' ? 'E' : t === 'DIGITODD' ? 'O' : t === 'DIGITOVER' ? '&gt;' + esc(h.barrier) : t === 'DIGITUNDER' ? '&lt;' + esc(h.barrier) : t === 'DIGITMATCH' ? '=' + esc(h.barrier) : t === 'DIGITDIFF' ? '≠' + esc(h.barrier) : '·';
   const tags = (h.mode === 'real' ? '<span class="tag real">REAL</span>' : '') + (h.step ? `<span class="tag">step ${h.step}</span>` : '') + (h.capped ? '<span class="tag">capped</span>' : '');
   if (h.bot_id === 'atsbot') { const w = +h.profit > 0; return `<li><span class="t-ico ${!set || w ? 'u' : 'd'}">${!set ? '·' : w ? I.check : I.x}</span><div class="t-main"><b>${!set ? 'Trade open' : w ? 'Won' : 'Lost'}${h.mode === 'real' ? '<span class="tag real">REAL</span>' : ''}</b><small>${showBot ? 'ATS Bot · ' : ''}${fmtT(h.t)} · ${money(h.stake)}</small></div><div class="amt ${set ? cls(h.profit) : 'muted'}">${set ? money(h.profit, true) : 'Open'}</div></li>`; }
@@ -604,7 +614,7 @@ function renderAB() { const st = R.st; if (!st) return; const x = botOf(st, 'ats
   if (rec !== lastAbRec) { lastAbRec = rec; $('abRecent').innerHTML = rec; }
   $('abClear').hidden = !x.recent.length || x.on; $('abClear').disabled = R.busy;
   const sub = td.trades ? `${td.trades} trade${td.trades === 1 ? '' : 's'} today` : x.recent.length ? 'Recent trades' : 'No trades yet'; if ($('abActSub').textContent !== sub) $('abActSub').textContent = sub;
-  abRec = x.ab.recovery || abRec; abMountForm(x); abForm.patch(abVals(x.params)); abForm.setDisabled(x.on); $('abLock').hidden = !x.on; if (!abForm.dirty) $('abWorst').textContent = abWorst(abVals(x.params)); d1Hook(); }
+  abRec = x.ab.recovery || abRec; abMountForm(x); abForm.patch(abVals(x.params)); abForm.setDisabled(x.on); $('abLock').hidden = !x.on; if (!abForm.dirty) $('abWorst').textContent = abWorst(abVals(x.params)); }
 
 /* ---------- stats ---------- */
 let statsBot = 'all', histBot = 'all';
@@ -890,10 +900,10 @@ if ($('inviteCopy')) $('inviteCopy').onclick = async () => {
 
 /* ---------- render loop ---------- */
 function render() { if (view === 'users') renderUsers(); renderHeader();
-  if (view === 'mt5') { if (window.ATSMT5) window.ATSMT5.render(); } else if (view === 'home') renderHome(); else if (view === 'bot') renderBot(); else if (view === 'ab') renderAB(); else if (view === 'stats') renderStats(); else if (view === 'history') renderHistory(); else if (view === 'settings') renderSettings(); else if (view === 'builder' && window.ATSBuilder) window.ATSBuilder.render(); }
+  if (view === 'mt5') { if (window.ATSMT5) window.ATSMT5.render(); } else if (view === 'home') renderHome(); else if (view === 'bot') renderBot(); else if (view === 'ab') renderAB(); else if (view === 'd1' && window.ATSDaily1) window.ATSDaily1.render(); else if (view === 'stats') renderStats(); else if (view === 'history') renderHistory(); else if (view === 'settings') renderSettings(); else if (view === 'builder' && window.ATSBuilder) window.ATSBuilder.render(); }
 R.on(() => { pumpEvents(R.st); render(); });
 window.ATSApp = { go, toast, render, setTheme, openAccount, ask, info, money, esc, I, Form: FormCtl, renderHome: () => { if (view === 'home') renderHome(); } };
-function goTo(g) { const [v, a] = String(g || 'home').split(':'); if (['home', 'bot', 'ab', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'].includes(v)) go(v, a); else go('home'); }
+function goTo(g) { const [v, a] = String(g || 'home').split(':'); if (['home', 'bot', 'ab', 'd1', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'].includes(v)) go(v, a); else go('home'); }
 { let g0 = null; try { g0 = new URLSearchParams(location.search).get('go'); if (g0) history.replaceState(null, '', location.pathname); } catch (e) { } goTo(g0 || 'home'); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'go') goTo(e.data.go); });
 R.kick();

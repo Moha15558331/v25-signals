@@ -57,7 +57,7 @@ const R = {
     } catch (e) { this.err = e.message; if (e.status === 401) this.authBad = true; }
     this.changed();
   },
-  kick() { clearTimeout(this._t); const loop = async () => { if (!document.hidden && this.hasKey()) await this.refresh(); const st = this.st; const on = st && (st.bot.running || st.bot.open || Object.values(st.bots || {}).some(b => b.running || b.open)); this._t = setTimeout(loop, on ? 2500 : 6000); }; loop(); },
+  kick() { clearTimeout(this._t); const loop = async () => { if (!document.hidden && this.hasKey()) await this.refresh(); const st = this.st; const on = st && (st.bot.running || st.bot.open || Object.values(st.bots || {}).some(b => b.running || b.open) || (st.daily1 && st.daily1.on)); this._t = setTimeout(loop, on ? 2500 : 6000); }; loop(); },
   async act(method, path, body) { this.busy = true; this.changed();
     try { const d = await this.api(method, path, body); if (d.status) this.st = d.status; await this.refresh(true); return d; } finally { this.busy = false; this.changed(); } },
   start(bot) { return this.act('POST', '/api/bot/start' + (bot && bot !== 'ats' ? '?bot=' + encodeURIComponent(bot) : '')); },

@@ -21,7 +21,7 @@
     { id: 'stop', label: 'Should I stop for today' }
   ];
   const NAMES = {
-    atsbot: 'ATS Bot', evenodd: 'Even/Odd', overunder: 'Over/Under', matchdiff: 'Matches/Differs',
+    atsbot: 'Higher/Lower', daily1: 'ATS Bot', evenodd: 'Even/Odd', overunder: 'Over/Under', matchdiff: 'Matches/Differs',
     ats: 'Rise/Fall', classic: 'Rise/Fall', mult: 'Multipliers', rf1h: 'Rise/Fall 1H', rf: 'Rise/Fall 1H', analyzer: 'Analyzer'
   };
 

@@ -42,7 +42,7 @@ function ensurePage() {
   const sec = document.createElement('section'); sec.className = 'view'; sec.id = 'v-d1'; sec.hidden = true;
   sec.innerHTML = `<div class="bot-head"><button type="button" class="back" id="d1Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Bots</span></button></div>
     <div class="d1-wrap"><section class="card d1-card" id="d1Card">
-      <div class="d1-h"><span class="d1-ic">${IC}</span><div><b>Daily $1</b><small>V25 (1s) · ×160 · $1 · TP $1 / SL $1</small></div><span class="chip" id="d1Chip">Ready</span></div>
+      <div class="d1-h"><span class="d1-ic">${IC}</span><div><b>ATS Bot</b><small>$1/day · V25 (1s) ×160</small></div><span class="chip" id="d1Chip">Ready</span></div>
       <div class="d1-bar"><div class="seg" id="d1Mode"><button type="button" data-m="demo">Demo</button><button type="button" data-m="real">Real</button></div><button type="button" class="btn primary d1-run" id="d1Run">Run</button></div>
       <p class="d1-st" id="d1St"><i></i><span></span></p>
       <div class="d1-k"><div><span>Today</span><b id="d1K1">—</b></div><div><span>Regime</span><b id="d1K2">—</b></div><div><span>Window</span><b id="d1K3">07:00–24:00</b></div></div>
@@ -58,17 +58,17 @@ function ensurePage() {
   return sec;
 }
 async function runStop(fromCard) { const v = view() || {}; if (busy) return; busy = true;
-  try { if (v.running) { await R().act('POST', '/api/daily1/stop'); toast({ level: 'info', title: 'Daily $1 stopped', text: v.trade ? 'The open trade keeps its TP / SL' : '' }); return; }
+  try { if (v.running) { await R().act('POST', '/api/daily1/stop'); toast({ level: 'info', title: 'ATS Bot stopped', text: v.trade ? 'The open trade keeps its TP / SL' : '' }); return; }
     const acct = R().st && R().st.mode === 'real' ? 'real' : 'demo';
     const m = fromCard ? acct : ((mode === 'real' ? 'real' : 'demo'));
     if (m !== acct) { toast({ level: 'warn', title: m === 'real' ? 'Switch the account to Real first' : 'The account is on Real · switch it to Demo first' }); return; }
-    if (m === 'real' && !(await A().ask({ title: 'Run Daily $1 on REAL money?', text: 'One Up/Down ×160 trade a day on Volatility 25 (1s): $1 stake, take profit $1, stop loss $1. A trade can stay open past 00:00 until TP or SL. After it closes it waits until 07:00.', ok: 'Run on Real', real: true }))) return;
-    await R().act('POST', '/api/daily1/start', { mode: m, confirm: m === 'real' }); toast({ level: 'win', title: `Daily $1 running · ${m === 'real' ? 'REAL' : 'Demo'}` }); }
+    if (m === 'real' && !(await A().ask({ title: 'Run ATS Bot on REAL money?', text: 'One Up/Down ×160 trade a day on Volatility 25 (1s): $1 stake, take profit $1, stop loss $1. A trade can stay open past 00:00 until TP or SL. After it closes it waits until 07:00.', ok: 'Run on Real', real: true }))) return;
+    await R().act('POST', '/api/daily1/start', { mode: m, confirm: m === 'real' }); toast({ level: 'win', title: `ATS Bot running · ${m === 'real' ? 'REAL' : 'Demo'}` }); }
   catch (e) { toast({ level: 'error', title: e.message }); } finally { busy = false; paint(); } }
 const tbl = (title, m, names) => { const ks = Object.keys(m || {}); if (!ks.length) return ''; return `<table class="d1-t"><tr><th>${title}</th><th>W–L</th><th>Win %</th><th>P/L</th></tr>${ks.sort((a, b) => m[b].trades - m[a].trades).map(k => { const x = m[k]; return `<tr><td>${esc(names[k] || k)}</td><td>${x.wins}–${x.trades - x.wins}</td><td>${Math.round(x.wins / x.trades * 100)}%</td><td class="${x.pnl > 0 ? 'up' : x.pnl < 0 ? 'dn' : ''}">${money(x.pnl, true)}</td></tr>`; }).join('')}</table>`; };
 function paint() {
   ensurePage(); const v = view();
-  if (!v) { if ($('d1St')) $('d1St').lastChild.textContent = 'Update the server to use Daily $1'; if ($('d1Run')) $('d1Run').disabled = true; return; }
+  if (!v) { if ($('d1St')) $('d1St').lastChild.textContent = 'Update the server to use ATS Bot'; if ($('d1Run')) $('d1Run').disabled = true; return; }
   const on = !!v.on; if (!mode || on) mode = on ? (v.mode === 'real' ? 'real' : 'demo') : (mode === 'real' ? 'real' : (v.mode === 'real' ? 'real' : 'demo'));
   const real = mode === 'real'; $('d1Card').classList.toggle('real', real);
   const chip = $('d1Chip'), cs = v.state === 'trade' ? ['live', 'In trade'] : v.state === 'locked' ? ['ok', 'Locked'] : v.running ? ['live', v.state === 'analyzing' ? 'Analyzing' : 'Running'] : v.state === 'halted' ? ['bad', 'Stopped'] : ['', 'Ready'];
@@ -100,7 +100,7 @@ function cardHtml(x, real) { const v = (x && x.d1) || view() || {}, td = v.today
   const wr = td.trades ? Math.round((td.wins || 0) / td.trades * 100) + '%' : '—';
   const I = A() && A().I || {};
   return `<article class="bcard${on ? ' on' : ''}" data-bot="daily1">
-    <header class="bc-h"><span class="mono d1-ic" style="width:28px;height:28px;border-radius:8px">${IC}</span><div class="bc-t"><b>Daily $1</b><small>Up / Down · V25 (1s) · ×160</small></div><span class="chip ${cc}">${ct}</span></header>
+    <header class="bc-h"><span class="mono d1-ic" style="width:28px;height:28px;border-radius:8px">${IC}</span><div class="bc-t"><b>ATS Bot</b><small>$1/day · V25 (1s) ×160</small></div><span class="chip ${cc}">${ct}</span></header>
     <div class="bc-m"><div><span class="eyebrow">Today</span><b class="${(td.pnl||0)>0?'up':(td.pnl||0)<0?'dn':''}">${money(td.pnl || 0, true)}</b></div><div><span class="eyebrow">Trades</span><b>${td.trades || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${wr}</b></div></div>
     <div class="bc-s"><span>${esc(line)}</span></div>
     <footer class="bc-f"><button type="button" class="btn ${on ? 'ghost' : real ? 'real' : 'primary'} sm" data-act="go"${R().busy || (x && x.open && !x.running) ? ' disabled' : ''}>${on ? (v.running ? (I.stop || '') + 'Stop' : 'Stopping…') : (I.play || '') + 'Start'}</button><button type="button" class="btn ghost sm" data-act="open">Open${I.chev || ''}</button></footer>

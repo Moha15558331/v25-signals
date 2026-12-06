@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.35.0';
+const APP_VER = '4.35.1';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -92,8 +92,8 @@ const evIcon = l => ({ win: I.check, loss: I.x, error: I.alert, warn: I.swap, lo
 
 /* ---------- bots ---------- */
 const BOTS = [
-  { id: 'atsbot', name: 'ATS Bot', mono: 'AB', kind: 'ab' },
   { id: 'daily1', name: 'Daily $1', mono: 'D1', kind: 'd1' },
+  { id: 'atsbot', name: 'ATS Bot', mono: 'AB', kind: 'ab' },
   { id: 'ats', name: 'Rise and Fall', mono: 'RF', kind: 'rf' },
   { id: 'evenodd', name: 'Even/Odd', mono: 'EO', kind: 'dg' },
   { id: 'overunder', name: 'Over/Under', mono: 'OU', kind: 'dg' },

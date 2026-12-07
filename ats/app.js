@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.35.2';
+const APP_VER = '4.36.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -298,7 +298,7 @@ function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && bo
   if (v === 'd1') loadDaily1().then(() => { if (view === 'd1') window.ATSDaily1.render(); }).catch(e => toast({ level: 'error', title: e.message }));
   if (v === 'builder') loadBuilder().then(() => { if (view === 'builder') window.ATSBuilder.show(true); }).catch(e => toast({ level: 'bad', title: e.message }));
   const tab = v === 'bot' || v === 'ab' || v === 'd1' ? 'home' : v; document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
-  R.wantHist = v === 'history' ? histBot : v === 'bot' || v === 'ab' ? null : R.wantHist;
+  R.wantHist = v === 'history' ? histBot : v === 'd1' ? 'daily1' : v === 'bot' || v === 'ab' ? null : R.wantHist;
   if (v === 'history') R.refresh(true).catch(() => { });
   window.scrollTo({ top: 0 }); render(); }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));

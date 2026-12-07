@@ -65,6 +65,9 @@ function css() {
 .bl-day-all,.bl-empty button{border:0;background:none;padding:0;font:500 12px var(--font);color:var(--acc)}
 .bl-day-all{font-size:11px}.bl-empty{font-size:12.5px;color:var(--tx3);margin:8px 0 4px}
 .ab-scroll:has(.bl-cal){max-height:none;overflow:visible}
+.bl-log-hd{width:100%;display:flex;align-items:center;gap:8px;height:36px;padding:0;border:0;background:none;color:var(--tx);font:600 13px var(--font);text-align:left}
+.bl-log-hd small{margin-left:auto;color:var(--tx3);font-weight:500;font-size:11.5px;font-variant-numeric:tabular-nums}
+.bl-log-clr{margin:0 0 6px auto;display:block}
 `; document.head.appendChild(s);
 }
 const ST = {};

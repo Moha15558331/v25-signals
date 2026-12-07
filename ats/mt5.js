@@ -127,6 +127,37 @@ function build(box) { box.innerHTML = `<div id="m5Err"></div><div class="mt5-gri
   box.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.id === 'mt5Toggle') toggle(); else if (b.id === 'mt5Close') closeNow(); else if (b.id === 'mt5ClearHist') clearHist(); else if (b.id === 'mt5ResetTop') resetToday(); else if (b.dataset.acct) switchAcct(b.dataset.acct); });
   M.built = true; M.last = {}; }
 function put(id, html) { if (M.last[id] !== html) { M.last[id] = html; $(id).innerHTML = html; } }
+function refreshMt5LogBody() {
+  const BL = window.ATSBotLog, box = $('m5Tr'); if (!BL || !box) return;
+  const s = BL.st('mt5'), mode = paintMt5Log._mode || 'demo', rows = paintMt5Log._rows || [];
+  const btn = $('mt5LogBtn'); if (btn) btn.setAttribute('aria-expanded', String(s.logOpen));
+  const ch = box.querySelector('.bl-chev'); if (ch) ch.classList.toggle('open', s.logOpen);
+  const body = $('m5Log'); if (body) { body.hidden = !s.logOpen; if (s.logOpen) body.innerHTML = BL.body('mt5', { mode, trades: rows }); }
+}
+function paintMt5Log(a, mode, rows) {
+  const BL = window.ATSBotLog, box = $('m5Tr'); if (!box) return;
+  if (!BL) { if (window.ATSApp && window.ATSApp.loadBotLog) window.ATSApp.loadBotLog().then(() => render()); else {
+    const sc = document.createElement('script'); sc.src = 'botlog.js?v=' + ((window.ATSApp && window.ATSApp.ver) || ''); sc.onload = () => render(); document.head.appendChild(sc);
+  } return; }
+  BL.css();
+  const s = BL.st('mt5');
+  const stt = BL.statsOf(rows.map(BL.norm).filter(Boolean));
+  if (!box.dataset.blReady) {
+    box.dataset.blReady = '1';
+    box.innerHTML = `<section class="card${mode === 'real' ? ' bl-real' : ''}"><button type="button" class="bl-log-hd" id="mt5LogBtn" aria-expanded="true"><b>Log</b><small id="m5LogSum"></small>${BL.chevron(true)}</button>${a.demo ? '<button type="button" class="link bl-log-clr" id="mt5ClearHist">Clear</button>' : ''}<div id="m5Log"></div></section>`;
+    box.addEventListener('click', ev => {
+      if (ev.target.closest('#mt5LogBtn')) { s.logOpen = !s.logOpen; refreshMt5LogBody(); return; }
+      if (BL.onClick(ev, 'mt5')) refreshMt5LogBody();
+    });
+  }
+  paintMt5Log._rows = rows; paintMt5Log._mode = mode;
+  const card = box.querySelector('section'); if (card) card.classList.toggle('bl-real', mode === 'real');
+  const sum = $('m5LogSum'); if (sum) sum.innerHTML = BL.totalLine(mode, stt);
+  const btn = $('mt5LogBtn'); if (btn) btn.setAttribute('aria-expanded', String(s.logOpen));
+  const ch = box.querySelector('.bl-chev'); if (ch) ch.classList.toggle('open', s.logOpen);
+  const body = $('m5Log'); if (body) { body.hidden = !s.logOpen; if (s.logOpen) body.innerHTML = BL.body('mt5', { mode, trades: rows }); }
+  const clr = $('mt5ClearHist'); if (clr) clr.hidden = !a.demo;
+}
 function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
   if (!M.d) { M.built = false; box.innerHTML = `<div class="card"><p class="muted">${esc(M.err || 'Loading…')}</p></div>`; return; }
   if (!M.d.ea && (M.d.configured === false || M.d.full || !M.d.running)) {
@@ -174,8 +205,9 @@ function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
   put('m5Sig', `<section class="card"><div class="card-h"><h3>Signal</h3><span class="muted">${g.t ? 'checked ' + tm(g.t) : ''}</span></div>${g.error != null ? `<p class="muted">${esc(g.error || 'Waiting for the first check')}</p>` :
     `<div class="sig"><span class="sig-dir ${g.lean === 'up' ? 'up' : g.lean === 'down' ? 'dn' : ''}">${g.lean === 'up' ? UP + 'Up' : g.lean === 'down' ? DN + 'Down' : 'Flat'}</span><b>${g.agree != null ? g.agree + '%' : '—'}</b><small>needs ${g.need}% · ${g.up} up / ${g.down} down${set.reverse ? ' · entries reversed' : ''}</small></div>
     <div class="tfs">${['m1', 'm5', 'm15', 'h1'].map(k => `<span class="${cls(g.tf && g.tf[k])}">${k.toUpperCase()}<b>${g.tf && g.tf[k] != null ? (g.tf[k] > 0 ? '+' : '') + (+g.tf[k]).toFixed(2) : '—'}</b></span>`).join('')}<span class="${cls(g.core)}">Core<b>${g.core != null ? (g.core > 0 ? '+' : '') + (+g.core).toFixed(2) : '—'}</b></span></div>`}</section>`);
-  const tr = (e.trades || []).slice(0, 12).map(x => `<li><span class="t-ico ${x.dir === 'up' ? 'u' : 'd'}">${x.dir === 'up' ? UP : DN}</span><div class="t-main"><b>${x.dir === 'up' ? 'Buy' : 'Sell'} ${esc(x.lots)}${/\br[1-9]/.test(x.comment || '') ? `<span class="tag">${esc((x.comment.match(/\br([1-9]\d*)/) || [])[0])}</span>` : ''}</b><small>${tm(x.open_t)} · ${dur(x.close_t - x.open_t)}</small></div><div class="amt ${cls(x.profit)}">${money(x.profit, true)}</div></li>`).join('');
-  put('m5Tr', `<section class="card"><div class="card-h"><h3>Recent trades</h3>${a.demo ? '<button type="button" class="link" id="mt5ClearHist">Clear</button>' : ''}</div><ul class="trades">${tr || '<li class="empty">No trades yet</li>'}</ul></section>`);
+  const mode = (a.mode === 'real' || a.demo === false) ? 'real' : 'demo';
+  const rows = (e.trades || []).filter(x => x.close_t).map(x => Object.assign({}, x, { mode, status: 'settled' }));
+  paintMt5Log(a, mode, rows);
   if (!M.form) M.form = new window.ATSForm($('m5Form'), SCHEMA, set, { prefix: 'm5', onChange: fm => { $('m5Save').hidden = !fm.dirty; showLotWarn(); } });
   else M.form.patch(set);
   refreshMarketSel(); showLotWarn();

@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.37.0';
+const APP_VER = '4.37.1';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -933,7 +933,7 @@ if ($('inviteCopy')) $('inviteCopy').onclick = async () => {
 function render() { if (view === 'users') renderUsers(); renderHeader();
   if (view === 'mt5') { if (window.ATSMT5) window.ATSMT5.render(); } else if (view === 'home') renderHome(); else if (view === 'bot') renderBot(); else if (view === 'ab') renderAB(); else if (view === 'd1' && window.ATSDaily1) window.ATSDaily1.render(); else if (view === 'stats') renderStats(); else if (view === 'history') renderHistory(); else if (view === 'settings') renderSettings(); else if (view === 'builder' && window.ATSBuilder) window.ATSBuilder.render(); }
 R.on(() => { pumpEvents(R.st); render(); });
-window.ATSApp = { go, toast, render, setTheme, openAccount, ask, info, money, esc, I, Form: FormCtl, renderHome: () => { if (view === 'home') renderHome(); } };
+window.ATSApp = { go, toast, render, setTheme, openAccount, ask, info, money, esc, I, Form: FormCtl, ver: APP_VER, loadBotLog, renderHome: () => { if (view === 'home') renderHome(); } };
 function goTo(g) { const [v, a] = String(g || 'home').split(':'); if (['home', 'bot', 'ab', 'd1', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'].includes(v)) go(v, a); else go('home'); }
 { let g0 = null; try { g0 = new URLSearchParams(location.search).get('go'); if (g0) history.replaceState(null, '', location.pathname); } catch (e) { } goTo(g0 || 'home'); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'go') goTo(e.data.go); });

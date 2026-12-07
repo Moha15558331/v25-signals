@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.36.0';
+const APP_VER = '4.37.0';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -289,8 +289,9 @@ function dgSchema(id) {
 let view = 'home', botId = 'ats';
 const VIEWS = ['home', 'bot', 'ab', 'd1', 'mt5', 'builder', 'stats', 'history', 'settings', 'users'];
 /* v4.30.0 Bot Builder: its page and Blockly load on first open */
-let d1Loading = null; function loadDaily1() { if (window.ATSDaily1) return Promise.resolve(); if (!d1Loading) d1Loading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'daily1.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { d1Loading = null; rej(new Error('Could not load ATS Bot')); }; document.head.appendChild(sc); }); return d1Loading; }
-loadDaily1().then(() => { lastCards = ''; if (view === 'home') renderHome(); }).catch(() => { });
+let blLoading = null; function loadBotLog() { if (window.ATSBotLog) return Promise.resolve(); if (!blLoading) blLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'botlog.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { blLoading = null; rej(new Error('Could not load the trade log')); }; document.head.appendChild(sc); }); return blLoading; }
+let d1Loading = null; function loadDaily1() { return loadBotLog().then(() => { if (window.ATSDaily1) return; if (!d1Loading) d1Loading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'daily1.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { d1Loading = null; rej(new Error('Could not load ATS Bot')); }; document.head.appendChild(sc); }); return d1Loading; }); }
+loadBotLog().then(() => loadDaily1()).then(() => { lastCards = ''; if (view === 'home') renderHome(); }).catch(() => { });
 let bldLoading = null; function loadBuilder() { if (window.ATSBuilder) return Promise.resolve(); if (!bldLoading) bldLoading = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'builder.js?v=' + APP_VER; sc.onload = res; sc.onerror = () => { bldLoading = null; rej(new Error('Could not load the Bot Builder')); }; document.head.appendChild(sc); }); return bldLoading; }
 { const tb = $('tabbar'), m5 = tb && tb.querySelector('[data-go="mt5"]'); if (tb && !tb.querySelector('[data-go="builder"]')) { const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.go = 'builder'; bt.innerHTML = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="6" rx="1.5"/><rect x="13" y="14" width="7" height="6" rx="1.5"/><path d="M7.5 10v4.5a2 2 0 0 0 2 2H13M16.5 14V9.5a2 2 0 0 0-2-2H11"/></svg><span>Builder</span>'; if (m5 && m5.nextSibling) tb.insertBefore(bt, m5.nextSibling); else tb.appendChild(bt); } }
 function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && botId === 'atsbot') v = 'ab'; else if (v === 'ab') botId = 'atsbot'; if (v === 'bot' && botId === 'daily1') v = 'd1'; else if (v === 'd1') botId = 'daily1'; view = v; if (window.ATSMT5) window.ATSMT5.show(v === 'mt5', v === 'home');
@@ -298,8 +299,8 @@ function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && bo
   if (v === 'd1') loadDaily1().then(() => { if (view === 'd1') window.ATSDaily1.render(); }).catch(e => toast({ level: 'error', title: e.message }));
   if (v === 'builder') loadBuilder().then(() => { if (view === 'builder') window.ATSBuilder.show(true); }).catch(e => toast({ level: 'bad', title: e.message }));
   const tab = v === 'bot' || v === 'ab' || v === 'd1' ? 'home' : v; document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === tab));
-  R.wantHist = v === 'history' ? histBot : v === 'd1' ? 'daily1' : v === 'bot' || v === 'ab' ? null : R.wantHist;
-  if (v === 'history') R.refresh(true).catch(() => { });
+  R.wantHist = v === 'history' ? histBot : v === 'd1' ? 'daily1' : v === 'ab' ? 'atsbot' : v === 'bot' ? botId : R.wantHist;
+  if (v === 'history' || v === 'd1' || v === 'ab' || v === 'bot') R.refresh(true).catch(() => { });
   window.scrollTo({ top: 0 }); render(); }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 
@@ -416,7 +417,7 @@ function tradeRow(h, showBot) { const t = h.type || h.contract_type, set = h.sta
 let form = null, formSig = '';
 $('botBack').onclick = () => go('home');
 $('botGo').onclick = () => startStop(botId);
-let botActOpen = false, botClearArm = 0, botExtra = [], botHistMore = false, botHistBefore = 0, lastShownBot = '';
+let botActOpen = true, botClearArm = 0, botExtra = [], botHistMore = false, botHistBefore = 0, lastShownBot = '', botLogInit = false;
 function botActToggle(open) { botActOpen = open; $('botActBox').hidden = !open; $('botActBtn').setAttribute('aria-expanded', String(open)); $('botActBtn').classList.toggle('open', open); }
 $('botActBtn').onclick = () => botActToggle(!botActOpen);
 $('botClear').onclick = async () => { const el = $('botClear');
@@ -493,6 +494,29 @@ function liveHtml(x) { const d = x.day || {}, ss = x.ses, pos = x.pos;
     ${!isReal(R.st) && d.can_reset && (d.state === 'locked' || d.state === 'stopped' || d.trades) ? `<button type="button" class="ab-reset" id="botReset"${R.busy ? ' disabled' : ''}>${AB_RESET}<span>Reset day</span></button>` : ''}
     ${pos ? `<div class="pos"><span class="eyebrow">Open contract</span><b>${esc(pos.label || sideLabel(pos.type, pos.barrier) || (pos.dir === 'up' ? 'Rise' : 'Fall'))} · ${money(pos.stake)}</b>${pos.pnl != null ? `<span class="${cls(pos.pnl)}">${money(pos.pnl, true)}</span>` : ''}</div>` : ''}</section>`; }
 let lastLive = '', lastAn = '', lastBR = '';
+function tradeLogRows(id, recent) {
+  const rec = recent || [], hist = (R.hist && R.histBot === id && R.hist.rows) || [], seen = new Set(), out = [];
+  const add = h => { const k = String(h.contract_id || h.id || h.cid || ((h.t1 || h.t || '') + ':' + (h.profit != null ? h.profit : h.pnl))); if (k && seen.has(k)) return; if (k) seen.add(k); out.push(h); };
+  rec.forEach(add); hist.forEach(add); return out;
+}
+function paintTradeLog(host, id, rows, mode) {
+  const BL = window.ATSBotLog; if (!BL) { loadBotLog().then(() => { if (view === 'ab') renderAB(); else if (view === 'bot') renderBot(); }); return; }
+  BL.css();
+  const el = host; if (!el) return;
+  const card = el.closest('.card'); if (card) card.classList.toggle('bl-real', mode === 'real');
+  const html = BL.body('bot:' + id, { mode, trades: rows });
+  if (el.dataset.blsig !== html) { el.dataset.blsig = html; el.innerHTML = html; }
+  if (!el._blBound) { el._blBound = true; el.addEventListener('click', e => { if (BL.onClick(e, 'bot:' + id)) { el.dataset.blsig = ''; if (view === 'ab') renderAB(); else renderBot(); } }); }
+}
+function retitleLog(btnId, subId, mode, rows) {
+  const BL = window.ATSBotLog, btn = $(btnId);
+  const title = btn && btn.querySelector('b'); if (title && title.textContent !== 'Log') title.textContent = 'Log';
+  if (btn) { const card = btn.closest('.card'); if (card) card.classList.toggle('bl-real', mode === 'real'); }
+  if ($(subId) && BL) {
+    const n = (rows || []).map(BL.norm).filter(Boolean).filter(r => (r.mode || 'demo') === mode);
+    $(subId).innerHTML = BL.totalLine(mode, BL.statsOf(n));
+  }
+}
 function renderBot() { const st = R.st; if (!st) return; const x = botOf(st, botId); if (!x) { go('home'); return; }
   if (lastShownBot !== botId) { lastShownBot = botId; lastLive = lastAn = lastBR = ''; botExtra = []; botHistMore = false; botHistBefore = 0; botClearArm = 0; }
   const real = isReal(st), demoOnly = real && x.id !== 'ats';
@@ -501,11 +525,14 @@ function renderBot() { const st = R.st; if (!st) return; const x = botOf(st, bot
   const g = $('botGo'); g.className = 'btn ' + (x.on ? 'ghost' : real && !demoOnly ? 'real' : 'primary'); g.innerHTML = x.on ? (x.running ? I.stop + 'Stop' : 'Stopping…') : I.play + 'Start'; g.disabled = R.busy || (x.open && !x.running) || demoOnly;
   const lv = liveHtml(x); if (lv !== lastLive) { lastLive = lv; $('botLive').innerHTML = lv; }
   const an = analysisHtml(x); if (an !== lastAn) { lastAn = an; $('botAnalysis').innerHTML = an; }
-  const list = botExtra.length ? botExtra : (x.recent || []);
-  const br = list.length ? list.map(h => tradeRow(Object.assign({ bot_id: x.id }, h))).join('') : '<li class="empty">No trades yet</li>'; if (br !== lastBR) { lastBR = br; $('botRecent').innerHTML = br; }
+  const list = tradeLogRows(x.id, botExtra.length ? botExtra : (x.recent || []));
+  const mode = real ? 'real' : 'demo';
+  if (!botLogInit) { botActToggle(true); botLogInit = true; }
+  retitleLog('botActBtn', 'botActSub', mode, list);
+  if ($('botRecent')) $('botRecent').hidden = true;
+  paintTradeLog($('botScroll'), x.id, list, mode);
   if (!botExtra.length && (x.recent || []).length >= 500) { botHistMore = true; botHistBefore = x.recent[x.recent.length - 1].t; }
   $('botClear').hidden = !list.length || x.on; $('botClear').disabled = R.busy;
-  const d = x.day || {}, sub = d.trades ? `${d.trades} trade${d.trades === 1 ? '' : 's'} today` : list.length ? 'Recent trades' : 'No trades yet'; if ($('botActSub').textContent !== sub) $('botActSub').textContent = sub;
   mountForm(x); form.patch(x.id === 'ats' ? rfFormValues(x) : x.params); form.setDisabled(x.on);
   $('botFormLock').hidden = !x.on; $('botFormNote').textContent = ''; }
 
@@ -572,7 +599,7 @@ function abMountForm(x) { if (abForm) return; $('abSave').hidden = true;
   $('abWorst').textContent = abWorst(abVals(x.params)); }
 function abToggle(open) { abOpen = open; $('abParamsBox').hidden = !open; $('abParamsBtn').setAttribute('aria-expanded', String(open)); $('abParamsBtn').classList.toggle('open', open); }
 $('abParamsBtn').onclick = () => abToggle(!abOpen);
-let abActOpen = false; // v4.15: Activity collapsed like Parameters until opened
+let abActOpen = true, abLogInit = false; // v4.37.0: Log open by default
 function abActToggle(open) { abActOpen = open; $('abActBox').hidden = !open; $('abActBtn').setAttribute('aria-expanded', String(open)); $('abActBtn').classList.toggle('open', open); }
 $('abActBtn').onclick = () => abActToggle(!abActOpen);
 /* v4.18: ATS Bot's own Clear history (this account only). Tap twice to confirm. Today's P/L and the daily lock stay (server side). */
@@ -611,10 +638,13 @@ function renderAB() { const st = R.st; if (!st) return; const x = botOf(st, 'ats
         <button type="button" class="ab-go${x.on ? ' on' : ''}${real ? ' real' : ''}" id="abGo"${dis ? ' disabled' : ''} aria-label="${x.on ? 'Stop' : 'Start'} Higher/Lower">${btn}</button></div>
     </section>`;
   if (hero !== lastAbHero) { lastAbHero = hero; $('abBody').innerHTML = hero; }
-  const rec = x.recent.length ? x.recent.slice(0, 50).map(h => tradeRow(Object.assign({ bot_id: 'atsbot' }, h))).join('') : '<li class="empty">No trades yet</li>';
-  if (rec !== lastAbRec) { lastAbRec = rec; $('abRecent').innerHTML = rec; }
-  $('abClear').hidden = !x.recent.length || x.on; $('abClear').disabled = R.busy;
-  const sub = td.trades ? `${td.trades} trade${td.trades === 1 ? '' : 's'} today` : x.recent.length ? 'Recent trades' : 'No trades yet'; if ($('abActSub').textContent !== sub) $('abActSub').textContent = sub;
+  const mode = real ? 'real' : 'demo';
+  const list = tradeLogRows('atsbot', x.recent || []);
+  if (!abLogInit) { abActToggle(true); abLogInit = true; }
+  retitleLog('abActBtn', 'abActSub', mode, list);
+  if ($('abRecent')) $('abRecent').hidden = true;
+  paintTradeLog($('abScroll'), 'atsbot', list, mode);
+  $('abClear').hidden = !list.length || x.on; $('abClear').disabled = R.busy;
   abRec = x.ab.recovery || abRec; abMountForm(x); abForm.patch(abVals(x.params)); abForm.setDisabled(x.on); $('abLock').hidden = !x.on; if (!abForm.dirty) $('abWorst').textContent = abWorst(abVals(x.params)); }
 
 /* ---------- stats ---------- */

@@ -1,4 +1,4 @@
-/* Daily $1 (v4.36.0): its own bot, one Multiplier trade a day on V25 (1s). Fixed rules, no settings. Demo (default) or Real.
+/* Daily $1 (v4.37.0): its own bot, one Multiplier trade a day on V25 (1s). Fixed rules, no settings. Demo (default) or Real.
  * Server: POST /api/daily1/start {mode, confirm} | stop. Live view comes with /api/status (st.daily1). */
 (function () {
 'use strict';
@@ -25,7 +25,7 @@ function calMoney(n) {
   s = s.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
   return (n < 0 ? '−' : '') + '$' + s;
 }
-let mode = null, busy = false, sig = '', logOpen = false, detailsOpen = false, calYM = null, calFilter = null;
+let mode = null, busy = false, sig = '', logOpen = true, detailsOpen = false;
 const REG = { trending: 'Trending', reversing: 'Reversing', consolidating: 'Consolidating' };
 const ENT = { 'break-retest': 'Break & retest', pullback: 'Pullback', 'range-bounce': 'Range bounce', 'rejection-reversal': 'Rejection reversal', rejection: 'Rejection', 'nearest-zone': 'Nearest zone', forced: 'Day fallback' };
 const IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg>';
@@ -93,7 +93,7 @@ function fmtZone(x) { return Math.round(+x).toLocaleString('en-US'); }
 function zonesText(v) {
   const td = v.today || {}, z = td.zones;
   if (!z) return v.running ? 'Mapping zones…' : 'Zones are mapped overnight from H4, H1, M30 and M15.';
-  return `${z.key} zones${z.support != null ? ` · support ${fmtZone(z.support)}` : ''}${z.resistance != null ? ` · resistance ${fmtZone(z.resistance)}` : ''}${td.frozen === false ? ' · draft until 07:00' : ''}`;
+  return `${z.key != null ? z.key + ' zones' : 'Zones'}${z.support != null ? ` · support ${fmtZone(z.support)}` : ''}${z.resistance != null ? ` · resistance ${fmtZone(z.resistance)}` : ''}${td.frozen === false ? ' · draft until 07:00' : ''}`;
 }
 function entryWhy(label, side, tier) {
   const buy = side > 0;
@@ -251,6 +251,31 @@ function timelineHtml(v) {
   }
   return html + '</ul>';
 }
+function d1LogBody(v) {
+  const BL = window.ATSBotLog, s = v.stats || {};
+  const trades = allClosed(v);
+  const notes = [];
+  for (const x of trades) {
+    if (x.t0 && (x.label || x.tier != null)) notes.push({ t: x.t0 - 0.2, kind: 'open', text: esc(entryWhy(x.label, x.side, x.tier)) });
+  }
+  for (const x of (v.log || [])) {
+    const m = x.m || '';
+    if (/Resumed after a server restart/i.test(m)) continue;
+    if (/^(Won|Lost)\s/.test(m)) continue;
+    if (/×160 \$1/.test(m) && /entry /.test(m)) continue;
+    let text = '', kind = 'mu', mm;
+    if ((mm = m.match(/^07:00 · \S[^·]*? day(?:\([^)]*\))? · (\d+) zones/))) { text = `Day started — ${mm[1]} zones mapped`; kind = 'note'; }
+    else if (/^Started/.test(m)) { text = /REAL/i.test(m) ? 'Started on Real' : 'Started on Demo'; }
+    else if (/^Stopped/.test(m)) { text = 'Stopped'; }
+    else continue;
+    notes.push({ t: x.t, kind, text: esc(text) });
+  }
+  const detailsTables = [];
+  if (s.by_regime) detailsTables.push({ title: 'Regime', map: s.by_regime, names: REG });
+  if (s.by_entry) detailsTables.push({ title: 'Entry', map: s.by_entry, names: ENT });
+  if (s.by_tier) detailsTables.push({ title: 'Window', map: s.by_tier, names: { primary: 'Main', fallback: 'Fallback' } });
+  return BL.body('daily1', { mode: mode === 'real' ? 'real' : 'demo', trades, notes, phrase: tradeCloseText, detailsTables });
+}
 function logBody(v) {
   return calHtml(v) + detailsHtml(v) + timelineHtml(v);
 }
@@ -260,7 +285,7 @@ function totalLine(v) {
   return `<span class="d1-acct">${mode === 'real' ? 'Real' : 'Demo'}</span> · ${n} trade${n === 1 ? '' : 's'} · ${s.wins || 0} won · <span class="${pnlCls}">${money(s.pnl, true)}</span>`;
 }
 function ensurePage() {
-  css(); if ($('v-d1')) return $('v-d1');
+  css(); if (window.ATSBotLog) ATSBotLog.css(); if ($('v-d1')) return $('v-d1');
   const sec = document.createElement('section'); sec.className = 'view'; sec.id = 'v-d1'; sec.hidden = true;
   sec.innerHTML = `<div class="bot-head"><button type="button" class="back" id="d1Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Bots</span></button></div>
     <div class="d1-wrap"><section class="card d1-card" id="d1Card">
@@ -270,21 +295,15 @@ function ensurePage() {
       <div class="d1-k"><div><span>Today</span><b id="d1K1">—</b></div><div><span>Regime</span><b id="d1K2">—</b></div><div><span>Window</span><b id="d1K3">07:00–24:00</b></div></div>
       <p class="d1-z" id="d1Z"></p>
       <div id="d1Tr"></div>
-      <div class="d1-sec"><button type="button" id="d1LogBtn">Log <small id="d1Sum"></small></button><div id="d1Log" hidden></div></div>
+      <div class="d1-sec"><button type="button" id="d1LogBtn" aria-expanded="true">Log <small id="d1Sum"></small><svg id="d1LogChev" class="bl-chev open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg></button><div id="d1Log"></div></div>
     </section></div>`;
   const host = $('main') || document.body; const ab = $('v-ab'); if (ab && ab.parentNode) ab.parentNode.insertBefore(sec, ab.nextSibling); else host.appendChild(sec);
   $('d1Back').onclick = () => A() && A().go('home');
   $('d1Mode').onclick = e => { const b = e.target.closest('button[data-m]'); if (!b || b.disabled) return; mode = b.dataset.m; sig = ''; calFilter = null; paint(); };
   $('d1Run').onclick = () => runStop(false);
-  $('d1LogBtn').onclick = () => { logOpen = !logOpen; $('d1Log').hidden = !logOpen; sig = ''; if (logOpen) askHist(); paint(); };
+  $('d1LogBtn').onclick = () => { logOpen = !logOpen; if (window.ATSBotLog) ATSBotLog.st('daily1').logOpen = logOpen; $('d1Log').hidden = !logOpen; $('d1LogBtn').setAttribute('aria-expanded', String(logOpen)); const ch = $('d1LogChev'); if (ch) ch.classList.toggle('open', logOpen); sig = ''; if (logOpen) askHist(); paint(); };
   $('d1Log').onclick = e => {
-    const b = e.target.closest('[data-d1]'); if (!b) return;
-    const k = b.dataset.d1;
-    if (k === 'details') { detailsOpen = !detailsOpen; sig = ''; paint(); }
-    else if (k === 'calprev') { shiftCal(-1); sig = ''; paint(); }
-    else if (k === 'calnext') { shiftCal(1); sig = ''; paint(); }
-    else if (k === 'calday') { const d = b.dataset.day; calFilter = calFilter === d ? null : d; sig = ''; paint(); }
-    else if (k === 'calall') { calFilter = null; sig = ''; paint(); }
+    if (window.ATSBotLog && ATSBotLog.onClick(e, 'daily1')) { const s = ATSBotLog.st('daily1'); detailsOpen = s.detailsOpen; sig = ''; paint(); }
   };
   return sec;
 }
@@ -306,7 +325,7 @@ function paint() {
   ensurePage(); const v = view();
   if (!v) { if ($('d1St')) $('d1St').lastChild.textContent = 'Update the server to use ATS Bot'; if ($('d1Run')) $('d1Run').disabled = true; return; }
   const on = !!v.on; if (!mode || on) mode = on ? (v.mode === 'real' ? 'real' : 'demo') : (mode === 'real' ? 'real' : (v.mode === 'real' ? 'real' : 'demo'));
-  const real = mode === 'real'; $('d1Card').classList.toggle('real', real);
+  const real = mode === 'real'; $('d1Card').classList.toggle('real', real); $('d1Card').classList.toggle('bl-real', real);
   const chip = $('d1Chip'), cs = v.state === 'trade' ? ['live', 'In trade'] : v.state === 'locked' ? ['ok', 'Locked'] : v.running ? ['live', v.state === 'analyzing' ? 'Analyzing' : 'Running'] : v.state === 'halted' ? ['bad', 'Stopped'] : ['', 'Ready'];
   chip.className = 'chip ' + cs[0]; chip.textContent = cs[1];
   document.querySelectorAll('#d1Mode button').forEach(b => { b.classList.toggle('on', b.dataset.m === mode); b.classList.toggle('real', b.dataset.m === 'real'); b.disabled = on; });
@@ -322,12 +341,17 @@ function paint() {
       <div class="d1-pb"><em></em><i style="left:${up ? 50 : 50 + w * 50}%;width:${Math.abs(w) * 50}%;background:var(--${up ? 'up' : 'dn'})"></i></div>
       <div class="d1-ts"><span>Entry ${px(tr.entry)} · ${tr.t0 ? hm(tr.t0) : ''}</span><span>SL ${px(tr.sl)} · TP ${px(tr.tp)}</span></div><div class="d1-ts"><span>${tr.mode === 'real' ? 'Real' : 'Demo'} · open ${dur((R().st.server_time || Date.now() / 1000) - tr.t0)}</span><span>${px(tr.spot)}</span></div></div>`; }
   else $('d1Tr').innerHTML = '';
-  $('d1Sum').innerHTML = totalLine(v);
+  const BL = window.ATSBotLog;
+  if (BL) { BL.css(); const s = BL.st('daily1'); s.logOpen = logOpen; s.detailsOpen = detailsOpen; }
+  $('d1Sum').innerHTML = BL ? BL.totalLine(mode === 'real' ? 'real' : 'demo', v.stats || {}) : totalLine(v);
+  const ch = $('d1LogChev'); if (ch) ch.classList.toggle('open', logOpen);
+  $('d1LogBtn').setAttribute('aria-expanded', String(logOpen));
+  $('d1Log').hidden = !logOpen;
   if (logOpen) {
     askHist();
     const histN = (R().hist && R().histBot === 'daily1' && R().hist.rows && R().hist.rows.length) || 0;
-    const k = JSON.stringify([v.recent && v.recent.length, v.recent && v.recent[0] && v.recent[0].t1, v.log && v.log[0] && v.log[0].t, (v.stats || {}).trades, mode, detailsOpen, calYM, calFilter, histN]);
-    if (k !== sig) { sig = k; $('d1Log').innerHTML = logBody(v); }
+    const k = JSON.stringify([v.recent && v.recent.length, v.recent && v.recent[0] && v.recent[0].t1, v.log && v.log[0] && v.log[0].t, (v.stats || {}).trades, mode, detailsOpen, BL && BL.st('daily1').calYM, BL && BL.st('daily1').calFilter, histN]);
+    if (k !== sig) { sig = k; $('d1Log').innerHTML = BL ? d1LogBody(v) : logBody(v); }
   }
 }
 function cardHtml(x, real) { const v = (x && x.d1) || view() || {}, td = v.today || x.day || {}, on = !!(x && x.on), lk = v.lock, tr = v.trade;

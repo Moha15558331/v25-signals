@@ -396,6 +396,9 @@
     '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease}' +
     '#viewAi .ai-chip:hover{transform:translateY(-1px);border-color:color-mix(in srgb,#ff3b5c 45%,var(--line2,#2a3a50));box-shadow:0 4px 12px rgba(255,59,92,.12)}' +
     '#viewAi .ai-chip:active{transform:scale(.96)}' +
+    '.page-head .ai-clear{margin-left:auto;appearance:none;padding:4px 10px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 12px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '.page-head .ai-clear:active{transform:scale(.96)}' +
+    'body.theme-light .page-head .ai-clear{background:#fff;border-color:#e2e8f0;color:#475569}' +
     '#viewAi .ai-input-row{gap:6px}' +
     '#viewAi .ai-input-row input{padding:7px 10px;font-size:16px;line-height:1.25;border-radius:10px}' +
     '#viewAi .ai-input-row button{padding:8px 12px;font-size:13px;font-weight:700;border-radius:10px}' +
@@ -877,11 +880,6 @@
       if (view && !view.hidden && atsKey()) loadAlerts();
     }, 12000);
 
-    if (chat.children.length === 1 && /market assistant|current symbol/i.test(chat.textContent || '')) {
-      chat.innerHTML = '';
-      addBubble('Hey. Market, zones, your bots — or just talk.', 'bot');
-    }
-
     function addBubble(text, who, pending) {
       const b = document.createElement('div');
       b.className = 'ai-bubble ' + (who || 'bot') + (pending ? ' pending' : '') + ' in';
@@ -931,6 +929,64 @@
 
     const turns = [];
     let busy = false;
+
+    /* Saved chat (v4.37.4): turns live in localStorage so a reload or an iOS background discard keeps the conversation. */
+    const CHAT_KEY = 'ats.ai.chat.v1';
+    const GREETING = 'Hey. Market, zones, your bots — or just talk.';
+    function chatWho() {
+      let k = ''; try { k = String(atsKey() || ''); } catch (e) { }
+      let h = 5381; for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0;
+      return k ? String(h >>> 0) : '';
+    }
+    function saveChat() {
+      try {
+        if (!turns.length) { localStorage.removeItem(CHAT_KEY); return; }
+        localStorage.setItem(CHAT_KEY, JSON.stringify({ v: 1, u: chatWho(), t: Date.now(), turns: turns.slice(-20) }));
+      } catch (e) { }
+    }
+    function loadChat() {
+      try {
+        const d = JSON.parse(localStorage.getItem(CHAT_KEY) || 'null');
+        if (!d || d.v !== 1 || !Array.isArray(d.turns)) return [];
+        if (d.u && chatWho() && d.u !== chatWho()) return [];
+        return d.turns.filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.text === 'string' && x.text)
+          .map(x => ({ role: x.role, text: x.text.slice(0, 4000) })).slice(-20);
+      } catch (e) { return []; }
+    }
+    function showGreeting() {
+      chat.innerHTML = '';
+      addBubble(GREETING, 'bot');
+    }
+    function clearChat() {
+      if (busy) return;
+      turns.length = 0;
+      try { localStorage.removeItem(CHAT_KEY); } catch (e) { }
+      showGreeting();
+    }
+    (function restoreChat() {
+      const saved = loadChat();
+      if (saved.length) {
+        chat.innerHTML = '';
+        saved.forEach(x => turns.push(x));
+        turns.forEach(x => {
+          const b = addBubble(x.text, x.role === 'user' ? 'user' : 'bot');
+          if (b) b.classList.remove('in');
+        });
+        chat.scrollTop = chat.scrollHeight;
+      } else if (chat.children.length === 1 && /market assistant|current symbol/i.test(chat.textContent || '')) {
+        showGreeting();
+      }
+      const head = document.querySelector('#viewAi .page-head');
+      if (head && !document.getElementById('aiClear')) {
+        const cb = document.createElement('button');
+        cb.type = 'button'; cb.id = 'aiClear'; cb.className = 'ai-clear'; cb.textContent = 'Clear';
+        cb.setAttribute('aria-label', 'Clear chat and start fresh');
+        cb.addEventListener('click', clearChat);
+        head.appendChild(cb);
+      }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveChat(); });
+      window.addEventListener('pagehide', saveChat);
+    })();
     async function ask(text, kind) {
       const q = String(text || '').trim();
       if (!q || busy) return;
@@ -953,13 +1009,14 @@
         pending.innerHTML = '';
         setThinking(false);
         happyOrbs();
-        await revealText(pending, a);
         turns.push({ role: 'user', text: q }, { role: 'assistant', text: a });
         if (turns.length > 20) turns.splice(0, turns.length - 20);
+        saveChat();
+        await revealText(pending, a);
         const extra = { fresh: {} };
         if (fresh) fresh.forEach(x => { if (x && x.id) extra.fresh[x.id] = 1; });
         if (fresh) renderAlerts(fresh, extra);
-        else await loadAlerts(extra);
+        await loadAlerts(extra);
       } catch (e) {
         pending.classList.remove('pending');
         pending.innerHTML = '';

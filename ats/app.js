@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.37.2';
+const APP_VER = '4.37.3';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');

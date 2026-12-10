@@ -14,12 +14,6 @@
     ['1HZ10V', 'V10 (1s)'], ['1HZ25V', 'V25 (1s)'], ['1HZ50V', 'V50 (1s)'], ['1HZ75V', 'V75 (1s)'], ['1HZ100V', 'V100 (1s)'],
     ['JD10', 'Jump 10'], ['JD25', 'Jump 25'], ['JD50', 'Jump 50'], ['JD75', 'Jump 75'], ['JD100', 'Jump 100']
   ];
-  const CHIPS = [
-    { id: 'analyze', label: 'Analyze V25 now' },
-    { id: 'zones', label: 'Where are the zones' },
-    { id: 'bots', label: 'How are my bots doing' },
-    { id: 'stop', label: 'Should I stop for today' }
-  ];
   const NAMES = {
     atsbot: 'Higher/Lower', daily1: 'ATS Bot', evenodd: 'Even/Odd', overunder: 'Over/Under', matchdiff: 'Matches/Differs',
     ats: 'Rise/Fall', classic: 'Rise/Fall', mult: 'Multipliers', rf1h: 'Rise/Fall 1H', rf: 'Rise/Fall 1H', analyzer: 'Analyzer'
@@ -398,7 +392,7 @@
     '#viewAi .ai-row .ai-bubble{max-width:100%}' +
     'body.theme-light #viewAi .ai-orb{--eye:#0a1018;--eye-line:rgba(255,255,255,.4);background:linear-gradient(165deg,color-mix(in srgb,var(--red,#e11d48) 24%,var(--bg2,#fff)) 0%,color-mix(in srgb,var(--red,#e11d48) 10%,var(--bg4,#e8edf5)) 72%,color-mix(in srgb,var(--text,#121826) 10%,var(--bg4,#e8edf5)) 100%)}' +
     '#viewAi .ai-shell{position:relative}' +
-    '#viewAi .ai-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}' +
+    '#viewAi .ai-chips{display:none!important}' +
     '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease}' +
     '#viewAi .ai-chip:hover{transform:translateY(-1px);border-color:color-mix(in srgb,#ff3b5c 45%,var(--line2,#2a3a50));box-shadow:0 4px 12px rgba(255,59,92,.12)}' +
     '#viewAi .ai-chip:active{transform:scale(.96)}' +
@@ -718,21 +712,8 @@
     send.parentNode.replaceChild(send2, send);
     input.parentNode.replaceChild(input2, input);
 
-    if (!document.getElementById('aiChips')) {
-      const chips = document.createElement('div');
-      chips.className = 'ai-chips';
-      chips.id = 'aiChips';
-      CHIPS.forEach(c => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'ai-chip';
-        b.dataset.intent = c.id;
-        b.textContent = c.label;
-        chips.appendChild(b);
-      });
-      const row = document.querySelector('#viewAi .ai-input-row');
-      (row || chat).parentNode.insertBefore(chips, row || chat.nextSibling);
-    }
+    const staleChips = document.getElementById('aiChips');
+    if (staleChips) staleChips.remove();
 
     function reduceMotion() {
       try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
@@ -992,11 +973,6 @@
 
     send2.addEventListener('click', () => ask(input2.value));
     input2.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ask(input2.value); } });
-    const chips = document.getElementById('aiChips');
-    if (chips) chips.addEventListener('click', e => {
-      const b = e.target.closest('.ai-chip');
-      if (b) ask(b.textContent, b.dataset.intent);
-    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

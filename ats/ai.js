@@ -403,7 +403,7 @@
     '#viewAi .ai-chip:hover{transform:translateY(-1px);border-color:color-mix(in srgb,#ff3b5c 45%,var(--line2,#2a3a50));box-shadow:0 4px 12px rgba(255,59,92,.12)}' +
     '#viewAi .ai-chip:active{transform:scale(.96)}' +
     '#viewAi .ai-input-row{gap:6px}' +
-    '#viewAi .ai-input-row input{padding:8px 10px;font-size:13px;border-radius:10px}' +
+    '#viewAi .ai-input-row input{padding:7px 10px;font-size:16px;line-height:1.25;border-radius:10px}' +
     '#viewAi .ai-input-row button{padding:8px 12px;font-size:13px;font-weight:700;border-radius:10px}' +
     '#viewAi .ai-chat{min-height:200px;max-height:52vh;padding:10px;border-radius:16px;background:linear-gradient(180deg,color-mix(in srgb,var(--bg2,#121826) 88%,transparent),color-mix(in srgb,var(--bg3,#0c111b) 92%,transparent));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid color-mix(in srgb,var(--line2,#2a3a50) 80%,transparent);scroll-behavior:smooth}' +
     '#viewAi .ai-bubble{padding:8px 11px;font-size:13px;line-height:1.45;border-radius:14px;white-space:pre-wrap;max-width:92%;transform-origin:0 80%}' +
@@ -436,7 +436,8 @@
     '@keyframes aiType{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}' +
     '@keyframes aiPop{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}' +
     '@keyframes aiFired{0%{box-shadow:none}30%{box-shadow:0 0 0 4px color-mix(in srgb,#ff3b5c 30%,transparent)}100%{box-shadow:none}}' +
-    '@media (prefers-reduced-motion:reduce){#viewAi .ai-orb,#viewAi .ai-orb.thinking,#viewAi .ai-orb::before,#viewAi .ai-eyes,#viewAi .ai-eye,#viewAi .ai-bubble.in,#viewAi .ai-alert.in,#viewAi .ai-alert.fired,#viewAi .ai-typing i{animation:none!important;transition:none!important}#viewAi .ai-chat{scroll-behavior:auto}#viewAi .ai-chip{transition:none}}';
+    '@media (prefers-reduced-motion:reduce){#viewAi .ai-orb,#viewAi .ai-orb.thinking,#viewAi .ai-orb::before,#viewAi .ai-eyes,#viewAi .ai-eye,#viewAi .ai-bubble.in,#viewAi .ai-alert.in,#viewAi .ai-alert.fired,#viewAi .ai-typing i{animation:none!important;transition:none!important}#viewAi .ai-chat{scroll-behavior:auto}#viewAi .ai-chip{transition:none}}' +
+    'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select{font-size:16px!important}';
 
   let coreP = null, snapCache = { at: 0, symbol: '', data: null }, atsCache = { at: 0, data: null };
 

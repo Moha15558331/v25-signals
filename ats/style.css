@@ -253,7 +253,7 @@ main{max-width:1240px;margin:0 auto;padding:18px var(--pad) 8px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .kvs>div:last-child:nth-child(3){grid-column:span 2}
-.inp.wide{width:58%;max-width:240px}.inp.wide input{text-align:left;font-size:15px}
+.inp.wide{width:58%;max-width:240px}.inp.wide input{text-align:left;font-size:16px}
 /* v4.9 · Stop all in the top bar */
 .stop-top{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;border:1px solid color-mix(in srgb,var(--dn) 45%,transparent);background:var(--dn-bg);color:var(--dn);font-weight:600;font-size:13px;white-space:nowrap;margin-left:auto}
 .stop-top svg{width:15px;height:15px;fill:currentColor;stroke:none}
@@ -352,3 +352,5 @@ html[data-theme=light] .dg-panel{--g:#0f9f6e;--gb:#e8f8f1;--gl:#9ad9c0;--r_:#e11
 .ab-clear{color:var(--tx3)}.ab-clear.arm{color:var(--dn)}
 .ab-worst{margin:8px 0 0}
 @media (prefers-reduced-motion:reduce){.ab-bar i{transition:none}}
+/* iOS Safari/PWA zooms the page when a focused field is under 16px. */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select{font-size:16px!important}

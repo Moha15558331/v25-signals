@@ -434,7 +434,17 @@
     '@keyframes aiPop{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}' +
     '@keyframes aiFired{0%{box-shadow:none}30%{box-shadow:0 0 0 4px color-mix(in srgb,#ff3b5c 30%,transparent)}100%{box-shadow:none}}' +
     '@media (prefers-reduced-motion:reduce){#viewAi .ai-orb,#viewAi .ai-orb.thinking,#viewAi .ai-orb::before,#viewAi .ai-eyes,#viewAi .ai-eye,#viewAi .ai-bubble.in,#viewAi .ai-alert.in,#viewAi .ai-alert.fired,#viewAi .ai-typing i{animation:none!important;transition:none!important}#viewAi .ai-chat{scroll-behavior:auto}#viewAi .ai-chip{transition:none}}' +
-    'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select{font-size:16px!important}';
+    'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]),textarea,select{font-size:16px!important}' +
+    /* Full-height Deriv AI view (v4.37.5): chat fills the screen, input sits above the safe-area inset. */
+    'body.view-ai{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:max(12px,env(safe-area-inset-bottom))}' +
+    'body.view-ai>.container{display:none!important}' +
+    'body.view-ai #viewAi{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}' +
+    'body.view-ai #viewAi .page-head{flex:0 0 auto}' +
+    'body.view-ai #viewAi .ai-shell{flex:1 1 auto;min-height:0!important;display:flex;flex-direction:column}' +
+    'body.view-ai #viewAi .ai-chat{flex:1 1 auto;min-height:0!important;max-height:none!important}' +
+    'body.view-ai #viewAi .ai-alerts{flex:0 1 auto;max-height:30%;overflow-y:auto}' +
+    'body.view-ai #viewAi .ai-input-row{flex:0 0 auto;margin-bottom:0}' +
+    '@media (min-width:900px){body.view-ai{height:auto;min-height:100vh;overflow:visible;display:block}body.view-ai .container{display:block}body.view-ai #viewAi{display:block}body.view-ai #viewAi .ai-shell{min-height:70vh!important}body.view-ai #viewAi .ai-chat{min-height:320px!important;max-height:60vh!important}}';
 
   let coreP = null, snapCache = { at: 0, symbol: '', data: null }, atsCache = { at: 0, data: null };
 

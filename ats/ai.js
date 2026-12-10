@@ -396,9 +396,27 @@
     '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease}' +
     '#viewAi .ai-chip:hover{transform:translateY(-1px);border-color:color-mix(in srgb,#ff3b5c 45%,var(--line2,#2a3a50));box-shadow:0 4px 12px rgba(255,59,92,.12)}' +
     '#viewAi .ai-chip:active{transform:scale(.96)}' +
-    '.page-head .ai-clear{margin-left:auto;appearance:none;padding:4px 10px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 12px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
-    '.page-head .ai-clear:active{transform:scale(.96)}' +
-    'body.theme-light .page-head .ai-clear{background:#fff;border-color:#e2e8f0;color:#475569}' +
+    '.page-head .ai-head-actions{margin-left:auto;display:flex;align-items:center;gap:6px}' +
+    '.page-head .ai-pill{appearance:none;padding:4px 10px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 12px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '.page-head .ai-pill:active{transform:scale(.96)}' +
+    '.page-head .ai-pill[aria-expanded=true]{border-color:color-mix(in srgb,#ff3b5c 45%,var(--line2,#2a3a50))}' +
+    'body.theme-light .page-head .ai-pill{background:#fff;border-color:#e2e8f0;color:#475569}' +
+    '#viewAi .ai-shell{position:relative}' +
+    '.ai-chats-sheet{position:absolute;top:0;left:0;right:0;z-index:40;width:auto;max-height:min(60%,420px);display:flex;flex-direction:column;padding:8px;border-radius:14px;border:1px solid var(--line2,#2a3a50);background:var(--bg2,#121826);box-shadow:0 12px 30px rgba(0,0,0,.45)}' +
+    '.ai-chats-sheet[hidden]{display:none!important}' +
+    '.ai-chats-h{font:700 10px/1 system-ui,-apple-system,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#7a8ba3);padding:3px 4px 7px}' +
+    '.ai-chats-list{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:4px}' +
+    '.ai-chats-empty{padding:10px 6px;font:500 12.5px/1.3 system-ui,-apple-system,sans-serif;color:var(--muted,#7a8ba3);text-align:center}' +
+    '.ai-chat-item{display:flex;align-items:center;gap:6px;padding:7px 6px 7px 9px;border-radius:10px;border:1px solid transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+    '.ai-chat-item:active{background:color-mix(in srgb,var(--bg4,#1a2435) 80%,transparent)}' +
+    '.ai-chat-item.active{border-color:color-mix(in srgb,#ff3b5c 35%,var(--line2,#2a3a50));background:color-mix(in srgb,#ff3b5c 8%,transparent)}' +
+    '.ai-chat-main{flex:1 1 auto;min-width:0}' +
+    '.ai-chat-title{font:600 13px/1.3 system-ui,-apple-system,sans-serif;color:var(--text,#e8edf5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.ai-chat-meta{margin-top:2px;font:500 11px/1.2 system-ui,-apple-system,sans-serif;color:var(--muted,#7a8ba3)}' +
+    '.ai-chat-del{appearance:none;flex:0 0 26px;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted,#7a8ba3);font:500 17px/26px system-ui;cursor:pointer}' +
+    'body.theme-light .ai-chats-sheet{background:#fff;border-color:#e2e8f0;box-shadow:0 12px 30px rgba(15,23,42,.14)}' +
+    'body.theme-light .ai-chat-item:active{background:#f1f5f9}' +
+    'body.theme-light .ai-chat-item.active{background:#fff5f6;border-color:#fecdd3}' +
     '#viewAi .ai-input-row{gap:6px}' +
     '#viewAi .ai-input-row input{padding:7px 10px;font-size:16px;line-height:1.25;border-radius:10px}' +
     '#viewAi .ai-input-row button{padding:8px 12px;font-size:13px;font-weight:700;border-radius:10px}' +
@@ -418,8 +436,8 @@
     '#viewAi .ai-alert{display:flex;align-items:center;gap:6px;padding:5px 2px;font:600 11.5px/1.25 system-ui,-apple-system,sans-serif;color:var(--text2,#c5d0e0)}' +
     '#viewAi .ai-alert.in{animation:aiPop .4s cubic-bezier(.16,1.2,.3,1)}' +
     '#viewAi .ai-alert.fired{animation:aiFired .9s ease;color:var(--text,#e8edf5)}' +
-    '#viewAi .ai-alert span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-    '#viewAi .ai-alert button{appearance:none;flex:0 0 22px;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted,#7a8ba3);font:700 14px/22px system-ui;cursor:pointer}' +
+    '#viewAi .ai-alert{align-items:flex-start}' + '#viewAi .ai-alert span{flex:1;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:normal;line-height:1.35}' +
+    '#viewAi .ai-alert button{margin-top:-2px;appearance:none;flex:0 0 22px;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted,#7a8ba3);font:700 14px/22px system-ui;cursor:pointer}' +
     '#viewAi .ai-alert button:active{transform:scale(.9);color:#ff3b5c}' +
     'body.theme-light #viewAi .ai-chat{background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(248,250,252,.92));border-color:#e2e8f0}' +
     'body.theme-light #viewAi .ai-bubble.bot{background:linear-gradient(165deg,#fff1f4,#fff);border-color:#fecdd3;box-shadow:0 6px 16px rgba(15,23,42,.06);color:#0f172a}' +
@@ -442,7 +460,7 @@
     'body.view-ai #viewAi .page-head{flex:0 0 auto}' +
     'body.view-ai #viewAi .ai-shell{flex:1 1 auto;min-height:0!important;display:flex;flex-direction:column}' +
     'body.view-ai #viewAi .ai-chat{flex:1 1 auto;min-height:0!important;max-height:none!important}' +
-    'body.view-ai #viewAi .ai-alerts{flex:0 1 auto;max-height:30%;overflow-y:auto}' +
+    'body.view-ai #viewAi .ai-alerts{flex:0 0 auto;max-height:35vh;max-height:35dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}' +
     'body.view-ai #viewAi .ai-input-row{flex:0 0 auto;margin-bottom:0}' +
     '@media (min-width:900px){body.view-ai{height:auto;min-height:100vh;overflow:visible;display:block}body.view-ai .container{display:block}body.view-ai #viewAi{display:block}body.view-ai #viewAi .ai-shell{min-height:70vh!important}body.view-ai #viewAi .ai-chat{min-height:320px!important;max-height:60vh!important}}';
 
@@ -940,60 +958,217 @@
     const turns = [];
     let busy = false;
 
-    /* Saved chat (v4.37.4): turns live in localStorage so a reload or an iOS background discard keeps the conversation. */
+    /* Chat threads (v4.37.6): several saved conversations on the phone. "New" starts a fresh one and keeps the previous; "Chats" lists them. */
     const CHAT_KEY = 'ats.ai.chat.v1';
+    const THREADS_KEY = 'ats.ai.threads.v1';
+    const MAX_THREADS = 20, MAX_MSGS = 24;
     const GREETING = 'Hey. Market, zones, your bots — or just talk.';
+    let store = { v: 1, u: '', active: '', threads: [] };
     function chatWho() {
       let k = ''; try { k = String(atsKey() || ''); } catch (e) { }
       let h = 5381; for (let i = 0; i < k.length; i++) h = ((h << 5) + h + k.charCodeAt(i)) | 0;
       return k ? String(h >>> 0) : '';
     }
-    function saveChat() {
+    function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+    function cleanTurns(arr) {
+      return (Array.isArray(arr) ? arr : []).filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.text === 'string' && x.text)
+        .map(x => ({ role: x.role, text: x.text.slice(0, 4000) })).slice(-MAX_MSGS);
+    }
+    function hasUser(arr) { return (arr || []).some(x => x && x.role === 'user'); }
+    function sameWho(u) { const me = chatWho(); return !(u && me && u !== me); }
+    function readStore() {
+      store = { v: 1, u: chatWho(), active: '', threads: [] };
       try {
-        if (!turns.length) { localStorage.removeItem(CHAT_KEY); return; }
-        localStorage.setItem(CHAT_KEY, JSON.stringify({ v: 1, u: chatWho(), t: Date.now(), turns: turns.slice(-20) }));
+        const d = JSON.parse(localStorage.getItem(THREADS_KEY) || 'null');
+        if (d && d.v === 1 && Array.isArray(d.threads) && sameWho(d.u)) {
+          store.threads = d.threads.filter(t => t && typeof t.id === 'string').map(t => ({ id: t.id, created: +t.created || 0, updated: +t.updated || 0, turns: cleanTurns(t.turns) })).filter(t => hasUser(t.turns));
+          store.active = typeof d.active === 'string' ? d.active : '';
+        }
+      } catch (e) { }
+      // Migrate the single saved chat from v4.37.4/v4.37.5.
+      try {
+        const old = JSON.parse(localStorage.getItem(CHAT_KEY) || 'null');
+        if (old && old.v === 1 && sameWho(old.u)) {
+          const t = cleanTurns(old.turns);
+          if (hasUser(t) && !store.active) {
+            const th = { id: newId(), created: +old.t || Date.now(), updated: +old.t || Date.now(), turns: t };
+            store.threads.unshift(th);
+            store.active = th.id;
+          }
+          localStorage.removeItem(CHAT_KEY);
+          writeStore();
+        }
+      } catch (e) { }
+      if (!store.active) store.active = newId();
+    }
+    function writeStore() {
+      try {
+        store.threads.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+        if (store.threads.length > MAX_THREADS) {
+          const keep = store.threads.slice(0, MAX_THREADS);
+          if (!keep.some(t => t.id === store.active)) { const act = store.threads.find(t => t.id === store.active); if (act) keep[keep.length - 1] = act; }
+          store.threads = keep;
+        }
+        store.u = chatWho() || store.u || '';
+        localStorage.setItem(THREADS_KEY, JSON.stringify(store));
       } catch (e) { }
     }
-    function loadChat() {
-      try {
-        const d = JSON.parse(localStorage.getItem(CHAT_KEY) || 'null');
-        if (!d || d.v !== 1 || !Array.isArray(d.turns)) return [];
-        if (d.u && chatWho() && d.u !== chatWho()) return [];
-        return d.turns.filter(x => x && (x.role === 'user' || x.role === 'assistant') && typeof x.text === 'string' && x.text)
-          .map(x => ({ role: x.role, text: x.text.slice(0, 4000) })).slice(-20);
-      } catch (e) { return []; }
+    function saveChat() {
+      if (!hasUser(turns)) return;
+      const now = Date.now();
+      let th = store.threads.find(t => t.id === store.active);
+      if (!th) { th = { id: store.active, created: now, updated: now, turns: [] }; store.threads.unshift(th); }
+      th.turns = cleanTurns(turns);
+      th.updated = now;
+      writeStore();
+      paintChatsBtn();
+    }
+    function loadActive() {
+      const th = store.threads.find(t => t.id === store.active);
+      return th ? cleanTurns(th.turns) : [];
     }
     function showGreeting() {
       chat.innerHTML = '';
       addBubble(GREETING, 'bot');
     }
-    function clearChat() {
-      if (busy) return;
+    function paintTurns() {
+      if (!turns.length) { showGreeting(); return; }
+      chat.innerHTML = '';
+      turns.forEach(x => {
+        const b = addBubble(x.text, x.role === 'user' ? 'user' : 'bot');
+        if (b) b.classList.remove('in');
+      });
+      chat.scrollTop = chat.scrollHeight;
+    }
+    function newChat() {
+      if (busy || !hasUser(turns)) return;
+      saveChat();
+      store.active = newId();
       turns.length = 0;
-      try { localStorage.removeItem(CHAT_KEY); } catch (e) { }
+      writeStore();
+      closeChats();
       showGreeting();
+      paintChatsBtn();
+      try { if (input2) input2.focus({ preventScroll: true }); } catch (e) { }
+    }
+    function openThread(id) {
+      if (busy) return;
+      if (id === store.active) { closeChats(); return; }
+      saveChat();
+      const th = store.threads.find(t => t.id === id);
+      if (!th) return;
+      store.active = id;
+      turns.length = 0;
+      cleanTurns(th.turns).forEach(x => turns.push(x));
+      writeStore();
+      closeChats();
+      paintTurns();
+    }
+    function deleteThread(id) {
+      if (busy) return;
+      store.threads = store.threads.filter(t => t.id !== id);
+      if (id === store.active) { store.active = newId(); turns.length = 0; showGreeting(); }
+      writeStore();
+      renderChatsList();
+      paintChatsBtn();
+    }
+    function threadTitle(t) {
+      const u = (t.turns || []).find(x => x.role === 'user');
+      let s = String(u ? u.text : 'Chat').replace(/\s+/g, ' ').trim();
+      if (s.length > 48) s = s.slice(0, 47).trim() + '…';
+      return s || 'Chat';
+    }
+    let chatsBtn = null, newBtn = null, chatsSheet = null;
+    function paintChatsBtn() {
+      if (!chatsBtn) return;
+      const n = store.threads.length;
+      chatsBtn.textContent = n ? 'Chats · ' + n : 'Chats';
+    }
+    function renderChatsList() {
+      if (!chatsSheet) return;
+      const list = chatsSheet.querySelector('.ai-chats-list');
+      list.innerHTML = '';
+      const rows = store.threads.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+      if (!rows.length) {
+        const e = document.createElement('div');
+        e.className = 'ai-chats-empty';
+        e.textContent = 'No saved chats yet.';
+        list.appendChild(e);
+        return;
+      }
+      rows.forEach(t => {
+        const row = document.createElement('div');
+        row.className = 'ai-chat-item' + (t.id === store.active ? ' active' : '');
+        row.setAttribute('role', 'button');
+        row.tabIndex = 0;
+        const main = document.createElement('div');
+        main.className = 'ai-chat-main';
+        const title = document.createElement('div');
+        title.className = 'ai-chat-title';
+        title.textContent = threadTitle(t);
+        const meta = document.createElement('div');
+        meta.className = 'ai-chat-meta';
+        const n = (t.turns || []).length;
+        meta.textContent = n + (n === 1 ? ' message' : ' messages') + (t.id === store.active ? ' · current' : '');
+        main.appendChild(title); main.appendChild(meta);
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'ai-chat-del'; del.textContent = '×';
+        del.setAttribute('aria-label', 'Delete this chat');
+        del.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); deleteThread(t.id); });
+        row.appendChild(main); row.appendChild(del);
+        row.addEventListener('click', () => openThread(t.id));
+        row.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openThread(t.id); } });
+        list.appendChild(row);
+      });
+    }
+    function openChats() {
+      if (!chatsSheet) return;
+      saveChat();
+      renderChatsList();
+      chatsSheet.hidden = false;
+      chatsBtn.setAttribute('aria-expanded', 'true');
+    }
+    function closeChats() {
+      if (!chatsSheet || chatsSheet.hidden) return;
+      chatsSheet.hidden = true;
+      if (chatsBtn) chatsBtn.setAttribute('aria-expanded', 'false');
     }
     (function restoreChat() {
-      const saved = loadChat();
-      if (saved.length) {
-        chat.innerHTML = '';
-        saved.forEach(x => turns.push(x));
-        turns.forEach(x => {
-          const b = addBubble(x.text, x.role === 'user' ? 'user' : 'bot');
-          if (b) b.classList.remove('in');
-        });
-        chat.scrollTop = chat.scrollHeight;
-      } else if (chat.children.length === 1 && /market assistant|current symbol/i.test(chat.textContent || '')) {
-        showGreeting();
-      }
+      readStore();
+      loadActive().forEach(x => turns.push(x));
+      if (turns.length) paintTurns();
+      else if (chat.children.length === 1 && /market assistant|current symbol/i.test(chat.textContent || '')) showGreeting();
       const head = document.querySelector('#viewAi .page-head');
-      if (head && !document.getElementById('aiClear')) {
-        const cb = document.createElement('button');
-        cb.type = 'button'; cb.id = 'aiClear'; cb.className = 'ai-clear'; cb.textContent = 'Clear';
-        cb.setAttribute('aria-label', 'Clear chat and start fresh');
-        cb.addEventListener('click', clearChat);
-        head.appendChild(cb);
+      const oldClear = document.getElementById('aiClear');
+      if (oldClear) oldClear.remove();
+      if (head && !document.getElementById('aiChatsBtn')) {
+        const box = document.createElement('div');
+        box.className = 'ai-head-actions';
+        chatsBtn = document.createElement('button');
+        chatsBtn.type = 'button'; chatsBtn.id = 'aiChatsBtn'; chatsBtn.className = 'ai-pill';
+        chatsBtn.setAttribute('aria-haspopup', 'dialog'); chatsBtn.setAttribute('aria-expanded', 'false');
+        newBtn = document.createElement('button');
+        newBtn.type = 'button'; newBtn.id = 'aiNewBtn'; newBtn.className = 'ai-pill'; newBtn.textContent = 'New';
+        newBtn.setAttribute('aria-label', 'Start a new chat and keep this one');
+        box.appendChild(chatsBtn); box.appendChild(newBtn);
+        head.appendChild(box);
+        chatsBtn.addEventListener('click', ev => { ev.stopPropagation(); if (chatsSheet && !chatsSheet.hidden) closeChats(); else openChats(); });
+        newBtn.addEventListener('click', newChat);
+
+        chatsSheet = document.createElement('div');
+        chatsSheet.id = 'aiChatsSheet'; chatsSheet.className = 'ai-chats-sheet'; chatsSheet.hidden = true;
+        chatsSheet.setAttribute('role', 'dialog'); chatsSheet.setAttribute('aria-label', 'Saved chats');
+        chatsSheet.innerHTML = '<div class="ai-chats-h">Saved chats</div><div class="ai-chats-list"></div>';
+        const shell = document.querySelector('#viewAi .ai-shell') || head.parentNode;
+        shell.appendChild(chatsSheet);
+        document.addEventListener('click', ev => {
+          if (chatsSheet.hidden) return;
+          if (chatsSheet.contains(ev.target) || chatsBtn.contains(ev.target)) return;
+          closeChats();
+        });
+        document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeChats(); });
       }
+      paintChatsBtn();
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveChat(); });
       window.addEventListener('pagehide', saveChat);
     })();
@@ -1020,7 +1195,7 @@
         setThinking(false);
         happyOrbs();
         turns.push({ role: 'user', text: q }, { role: 'assistant', text: a });
-        if (turns.length > 20) turns.splice(0, turns.length - 20);
+        if (turns.length > MAX_MSGS) turns.splice(0, turns.length - MAX_MSGS);
         saveChat();
         await revealText(pending, a);
         const extra = { fresh: {} };

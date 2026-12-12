@@ -151,10 +151,14 @@ html:not([data-theme=light]) #blWs .blocklyTrash>image{filter:invert(1)}#blWs .b
 #blWs .blocklyScrollbarHandle{rx:3px}
 #blWs .blocklyPath[fill="${NAVY}"]{stroke:rgba(0,0,0,.25)}
 html:not([data-theme=light]) #blWs .blocklyPath[fill="${NAVY}"]{fill:#2c3463;stroke:rgba(255,255,255,.08)}
-#blWs .blocklyPath[fill="${INNER}"]{stroke:#c9ccd3}
-html:not([data-theme=light]) #blWs .blocklyPath[fill="${INNER}"]{fill:#3a4058;stroke:#4a5170}
-html[data-theme=light] #blWs g:has(>.blocklyPath[fill="${INNER}"])>text.blocklyText,html[data-theme=light] #blWs g:has(>.blocklyPath[fill="${INNER}"])>g:not(.blocklyDraggable):not(.blocklyEditableText) text.blocklyText{fill:#1d2030!important}
-html[data-theme=light] .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>text.blocklyText,html[data-theme=light] .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>g:not(.blocklyDraggable):not(.blocklyEditableText) text.blocklyText{fill:#1d2030!important}
+#blWs .blocklyPath[fill="${INNER}"]{stroke:#b8bec8}
+html:not([data-theme=light]) #blWs .blocklyPath[fill="${INNER}"]{fill:#2b3344;stroke:#465168}
+html[data-theme=light] #blWs g:has(>.blocklyPath[fill="${INNER}"])>text.blocklyText,html[data-theme=light] #blWs g:has(>.blocklyPath[fill="${INNER}"])>g:not(.blocklyDraggable):not(.blocklyEditableText) text.blocklyText,html[data-theme=light] #blWs g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText>text.blocklyText,html[data-theme=light] #blWs g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText text tspan{fill:#1f2430!important}
+html[data-theme=light] .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>text.blocklyText,html[data-theme=light] .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>g:not(.blocklyDraggable):not(.blocklyEditableText) text.blocklyText,html[data-theme=light] .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText>text.blocklyText,html[data-theme=light] .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText text tspan{fill:#1f2430!important}
+html:not([data-theme=light]) #blWs g:has(>.blocklyPath[fill="${INNER}"]) text.blocklyText,html:not([data-theme=light]) .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"]) text.blocklyText{fill:#eef2f7!important}
+#blWs g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText>rect.blocklyFieldRect,.blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText>rect.blocklyFieldRect{fill:#fff!important;fill-opacity:1!important;stroke:#c5cad3!important}
+html:not([data-theme=light]) #blWs g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText>rect.blocklyFieldRect,html:not([data-theme=light]) .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText>rect.blocklyFieldRect{fill:#3c465c!important;stroke:#526080!important}
+html:not([data-theme=light]) #blWs g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText text.blocklyText,html:not([data-theme=light]) .blocklyFlyout g:has(>.blocklyPath[fill="${INNER}"])>g.blocklyEditableText text.blocklyText{fill:#eef2f7!important}
 #blWs g:has(>.blocklyPath[fill="${NAVY}"])>g.blocklyEditableText>rect.blocklyFieldRect{fill:#fff!important;fill-opacity:1!important;stroke:rgba(0,0,0,.15)!important}#blWs g:has(>.blocklyPath[fill="${NAVY}"])>g.blocklyEditableText>text.blocklyText,#blWs g:has(>.blocklyPath[fill="${NAVY}"])>g.blocklyEditableText>text.blocklyText tspan{fill:#1d2030!important}
 `; document.head.appendChild(s); }
 function mount() {
@@ -212,7 +216,7 @@ async function loadBlockly() {
   let err; for (const base of CDN) { try { if (!window.Blockly) await loadScript(base + 'blockly_compressed.js'); await loadScript(base + 'blocks_compressed.js'); await loadScript(base + 'msg/en.js'); if (window.Blockly && window.Blockly.Blocks.controls_if) { window.__bldCdn = base; return; } } catch (e) { err = e; } }
   throw err || new Error('Blocks did not load');
 }
-const NAVY = '#2a3052', INNER = '#e5e5e5';
+const NAVY = '#2a3052', INNER = '#e6e8ec';
 const C = { trade: NAVY, buy: INNER, sell: INNER, after: INNER, ana: INNER, ind: INNER, util: INNER };
 const CATC = { trade: '#4a5bd4', buy: '#24945f', sell: '#c0662f', after: '#7c4ddb', ana: '#1f8fc4', ind: '#11998e', util: '#5d6b80' };
 const CT = { CALL: 'Rise', PUT: 'Fall', CALLE: 'Rise Equals', PUTE: 'Fall Equals', DIGITEVEN: 'Even', DIGITODD: 'Odd', DIGITOVER: 'Over', DIGITUNDER: 'Under', DIGITMATCH: 'Matches', DIGITDIFF: 'Differs' };
@@ -325,7 +329,10 @@ function theme() { const B = window.Blockly, dark = document.documentElement.dat
   return B.Theme.defineTheme(dark ? 'atsdark' : 'atslight', { base: B.Themes.Classic, startHats: false,
     componentStyles: dark ? { workspaceBackgroundColour: '#14171e', toolboxBackgroundColour: '#121419', toolboxForegroundColour: '#e6e8ec', flyoutBackgroundColour: '#171a20', flyoutForegroundColour: '#d6d9df', flyoutOpacity: 0.97, scrollbarColour: '#3a3f4a', scrollbarOpacity: 0.6, insertionMarkerColour: '#ffffff', insertionMarkerOpacity: 0.3, cursorColour: '#d4af37' }
       : { workspaceBackgroundColour: '#ffffff', toolboxBackgroundColour: '#ffffff', toolboxForegroundColour: '#12151b', flyoutBackgroundColour: '#eef0f4', flyoutForegroundColour: '#12151b', flyoutOpacity: 0.97, scrollbarColour: '#c5cad3' },
-    fontStyle: { family: '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, Roboto, sans-serif', weight: '500', size: 12 } }); }
+    fontStyle: { family: '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, Roboto, sans-serif', weight: '500', size: 12 },
+    /* v4.37.8: every built-in Blockly style uses the clean classic Binary Bot inner-block grey instead of the default rainbow colours */
+    blockStyles: (() => { const st = { colourPrimary: INNER, colourSecondary: INNER, colourTertiary: '#b8bec8', hat: '' }; const o = {};
+      for (const k of ['logic_blocks', 'loop_blocks', 'math_blocks', 'text_blocks', 'list_blocks', 'colour_blocks', 'variable_blocks', 'variable_dynamic_blocks', 'procedure_blocks', 'hat_blocks']) o[k] = Object.assign({}, st); return o; })() }); }
 let themeObs = null;
 function watchTheme() { if (themeObs) return; themeObs = new MutationObserver(() => { if (!ws) return; const want = document.documentElement.dataset.theme === 'light' ? 'atslight' : 'atsdark'; if (ws.getTheme && ws.getTheme().name === want) return; try { ws.setTheme(theme()); } catch (e) { } });
   themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); }

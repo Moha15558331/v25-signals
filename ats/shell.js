@@ -259,6 +259,8 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
 if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=8'; document.body.appendChild(a); }
 // Manual trade + Charts (v5.12.2) — see trade.js, charts.js
 (() => { const t = document.createElement('script'); t.src = './trade.js?v=5'; document.body.appendChild(t); })();
+// Bot Builder in the browser (v4.38.1): same editor as the ATS Builder, runs on the Analyzer wallet account — see local-builder.js
+if (!window.__anBuilder) { const b = document.createElement('script'); b.src = './local-builder.js?v=4.38.1'; document.body.appendChild(b); }
 
 // MT5 chart moved to the ATS MT5 details page (mt5.js + mt5chart.js). Drop any leftover Analyzer menu item.
 (() => { const i = document.getElementById('menuMt5Chart'); if (i) i.remove(); const v = document.getElementById('viewMt5Chart'); if (v) v.remove(); })();

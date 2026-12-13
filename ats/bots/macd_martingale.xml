@@ -1,0 +1,757 @@
+<xml xmlns="https://developers.google.com/blockly/xml" is_dbot="true" collection="false">
+  <variables>
+    <variable id="v_initial_stake" islocal="false" iscloud="false">Initial stake</variable>
+    <variable id="v_martingale" islocal="false" iscloud="false">Martingale</variable>
+    <variable id="v_max_steps" islocal="false" iscloud="false">Max steps</variable>
+    <variable id="v_take_profit" islocal="false" iscloud="false">Take profit</variable>
+    <variable id="v_stop_loss" islocal="false" iscloud="false">Stop loss</variable>
+    <variable id="v_macd_fast_period" islocal="false" iscloud="false">MACD fast period</variable>
+    <variable id="v_macd_slow_period" islocal="false" iscloud="false">MACD slow period</variable>
+    <variable id="v_macd_signal_period" islocal="false" iscloud="false">MACD signal period</variable>
+    <variable id="v_cross_only" islocal="false" iscloud="false">Cross only</variable>
+    <variable id="v_warm_up_ticks" islocal="false" iscloud="false">Warm-up ticks</variable>
+    <variable id="v_stake" islocal="false" iscloud="false">Stake</variable>
+    <variable id="v_loss_streak" islocal="false" iscloud="false">Loss streak</variable>
+    <variable id="v_trade_signal" islocal="false" iscloud="false">Trade signal</variable>
+  </variables>
+  <block type="trade_definition" id="b536" deletable="false" x="0" y="0">
+    <statement name="TRADE_OPTIONS">
+      <block type="trade_definition_market" id="b537" deletable="false" movable="false">
+        <field name="MARKET_LIST">synthetic_index</field>
+        <field name="SUBMARKET_LIST">random_index</field>
+        <field name="SYMBOL_LIST">1HZ25V</field>
+        <next>
+          <block type="trade_definition_tradetype" id="b538" deletable="false" movable="false">
+            <field name="TRADETYPECAT_LIST">callput</field>
+            <field name="TRADETYPE_LIST">risefall</field>
+            <next>
+              <block type="trade_definition_contracttype" id="b539" deletable="false" movable="false">
+                <field name="TYPE_LIST">both</field>
+                <next>
+                  <block type="trade_definition_candleinterval" id="b540" deletable="false" movable="false">
+                    <field name="CANDLEINTERVAL_LIST">60</field>
+                    <next>
+                      <block type="trade_definition_restartbuysell" id="b541" deletable="false" movable="false">
+                        <value name="TIME_MACHINE_ENABLED">
+                          <shadow type="logic_boolean" id="b542">
+                            <field name="BOOL">FALSE</field>
+                          </shadow>
+                        </value>
+                        <next>
+                          <block type="trade_definition_restartonerror" id="b543" deletable="false" movable="false">
+                            <value name="RESTARTONERROR">
+                              <shadow type="logic_boolean" id="b544">
+                                <field name="BOOL">TRUE</field>
+                              </shadow>
+                            </value>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="INITIALIZATION">
+      <block type="variables_set" id="b511">
+        <field name="VAR" id="v_initial_stake">Initial stake</field>
+        <value name="VALUE">
+          <block type="math_number" id="b510">
+            <field name="NUM">0.35</field>
+          </block>
+        </value>
+        <next>
+          <block type="variables_set" id="b513">
+            <field name="VAR" id="v_martingale">Martingale</field>
+            <value name="VALUE">
+              <block type="math_number" id="b512">
+                <field name="NUM">2.1</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="b515">
+                <field name="VAR" id="v_max_steps">Max steps</field>
+                <value name="VALUE">
+                  <block type="math_number" id="b514">
+                    <field name="NUM">4</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set" id="b517">
+                    <field name="VAR" id="v_take_profit">Take profit</field>
+                    <value name="VALUE">
+                      <block type="math_number" id="b516">
+                        <field name="NUM">5</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="b519">
+                        <field name="VAR" id="v_stop_loss">Stop loss</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="b518">
+                            <field name="NUM">2.5</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="b521">
+                            <field name="VAR" id="v_macd_fast_period">MACD fast period</field>
+                            <value name="VALUE">
+                              <block type="math_number" id="b520">
+                                <field name="NUM">12</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="b523">
+                                <field name="VAR" id="v_macd_slow_period">MACD slow period</field>
+                                <value name="VALUE">
+                                  <block type="math_number" id="b522">
+                                    <field name="NUM">26</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="variables_set" id="b525">
+                                    <field name="VAR" id="v_macd_signal_period">MACD signal period</field>
+                                    <value name="VALUE">
+                                      <block type="math_number" id="b524">
+                                        <field name="NUM">9</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="variables_set" id="b527">
+                                        <field name="VAR" id="v_cross_only">Cross only</field>
+                                        <value name="VALUE">
+                                          <block type="math_number" id="b526">
+                                            <field name="NUM">1</field>
+                                          </block>
+                                        </value>
+                                        <next>
+                                          <block type="variables_set" id="b529">
+                                            <field name="VAR" id="v_warm_up_ticks">Warm-up ticks</field>
+                                            <value name="VALUE">
+                                              <block type="math_number" id="b528">
+                                                <field name="NUM">150</field>
+                                              </block>
+                                            </value>
+                                            <next>
+                                              <block type="variables_set" id="b531">
+                                                <field name="VAR" id="v_stake">Stake</field>
+                                                <value name="VALUE">
+                                                  <block type="variables_get" id="b530">
+                                                    <field name="VAR" id="v_initial_stake">Initial stake</field>
+                                                  </block>
+                                                </value>
+                                                <next>
+                                                  <block type="variables_set" id="b533">
+                                                    <field name="VAR" id="v_loss_streak">Loss streak</field>
+                                                    <value name="VALUE">
+                                                      <block type="math_number" id="b532">
+                                                        <field name="NUM">0</field>
+                                                      </block>
+                                                    </value>
+                                                    <next>
+                                                      <block type="variables_set" id="b535">
+                                                        <field name="VAR" id="v_trade_signal">Trade signal</field>
+                                                        <value name="VALUE">
+                                                          <block type="math_number" id="b534">
+                                                            <field name="NUM">0</field>
+                                                          </block>
+                                                        </value>
+                                                      </block>
+                                                    </next>
+                                                  </block>
+                                                </next>
+                                              </block>
+                                            </next>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </statement>
+    <statement name="SUBMARKET">
+      <block type="trade_definition_tradeoptions" id="b545">
+        <mutation has_first_barrier="false" has_second_barrier="false" has_prediction="false"/>
+        <field name="DURATIONTYPE_LIST">t</field>
+        <field name="CURRENCY_LIST">USD</field>
+        <value name="DURATION">
+          <shadow type="math_number_positive" id="b546">
+            <field name="NUM">5</field>
+          </shadow>
+        </value>
+        <value name="AMOUNT">
+          <shadow type="math_number_positive" id="b547">
+            <field name="NUM">0.35</field>
+          </shadow>
+          <block type="variables_get" id="b548">
+            <field name="VAR" id="v_stake">Stake</field>
+          </block>
+        </value>
+      </block>
+    </statement>
+  </block>
+  <block type="tick_analysis" id="b556" x="0" y="520">
+    <statement name="TICKANALYSIS_STACK">
+      <block type="variables_set" id="b550">
+        <field name="VAR" id="v_trade_signal">Trade signal</field>
+        <value name="VALUE">
+          <block type="math_number" id="b549">
+            <field name="NUM">0</field>
+          </block>
+        </value>
+        <next>
+          <block type="controls_if" id="b555">
+            <mutation elseif="0" else="0"/>
+            <value name="IF0">
+              <block type="logic_compare" id="b554">
+                <field name="OP">GTE</field>
+                <value name="A">
+                  <block type="lists_length" id="b552">
+                    <value name="VALUE">
+                      <block type="ticks" id="b551"/>
+                    </value>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="b553">
+                    <field name="VAR" id="v_warm_up_ticks">Warm-up ticks</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="macda_statement" id="b455">
+                <field name="VARIABLE" id="v_macd_list">MACD list</field>
+                <field name="MACDFIELDS_LIST">1</field>
+                <statement name="STATEMENT">
+                  <block type="input_list" id="b456">
+                    <value name="INPUT_LIST">
+                      <block type="ticks" id="b457"/>
+                    </value>
+                    <next>
+                      <block type="fast_ema_period" id="b449">
+                        <value name="FAST_EMA_PERIOD">
+                          <block type="variables_get" id="b450">
+                            <field name="VAR" id="v_macd_fast_period">MACD fast period</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="slow_ema_period" id="b451">
+                            <value name="SLOW_EMA_PERIOD">
+                              <block type="variables_get" id="b452">
+                                <field name="VAR" id="v_macd_slow_period">MACD slow period</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="signal_ema_period" id="b453">
+                                <value name="SIGNAL_EMA_PERIOD">
+                                  <block type="variables_get" id="b454">
+                                    <field name="VAR" id="v_macd_signal_period">MACD signal period</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </statement>
+                <next>
+                  <block type="macda_statement" id="b464">
+                    <field name="VARIABLE" id="v_macd_signal_list">MACD signal list</field>
+                    <field name="MACDFIELDS_LIST">2</field>
+                    <statement name="STATEMENT">
+                      <block type="input_list" id="b465">
+                        <value name="INPUT_LIST">
+                          <block type="ticks" id="b466"/>
+                        </value>
+                        <next>
+                          <block type="fast_ema_period" id="b458">
+                            <value name="FAST_EMA_PERIOD">
+                              <block type="variables_get" id="b459">
+                                <field name="VAR" id="v_macd_fast_period">MACD fast period</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="slow_ema_period" id="b460">
+                                <value name="SLOW_EMA_PERIOD">
+                                  <block type="variables_get" id="b461">
+                                    <field name="VAR" id="v_macd_slow_period">MACD slow period</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="signal_ema_period" id="b462">
+                                    <value name="SIGNAL_EMA_PERIOD">
+                                      <block type="variables_get" id="b463">
+                                        <field name="VAR" id="v_macd_signal_period">MACD signal period</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </statement>
+                    <next>
+                      <block type="variables_set" id="b470">
+                        <field name="VAR" id="v_macd_now">MACD now</field>
+                        <value name="VALUE">
+                          <block type="lists_getIndex" id="b468">
+                            <mutation statement="false" at="true"/>
+                            <field name="MODE">GET</field>
+                            <field name="WHERE">FROM_END</field>
+                            <value name="VALUE">
+                              <block type="variables_get" id="b467">
+                                <field name="VAR" id="v_macd_list">MACD list</field>
+                              </block>
+                            </value>
+                            <value name="AT">
+                              <block type="math_number" id="b469">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="variables_set" id="b474">
+                            <field name="VAR" id="v_macd_prev">MACD prev</field>
+                            <value name="VALUE">
+                              <block type="lists_getIndex" id="b472">
+                                <mutation statement="false" at="true"/>
+                                <field name="MODE">GET</field>
+                                <field name="WHERE">FROM_END</field>
+                                <value name="VALUE">
+                                  <block type="variables_get" id="b471">
+                                    <field name="VAR" id="v_macd_list">MACD list</field>
+                                  </block>
+                                </value>
+                                <value name="AT">
+                                  <block type="math_number" id="b473">
+                                    <field name="NUM">2</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set" id="b478">
+                                <field name="VAR" id="v_macd_signal_now">MACD signal now</field>
+                                <value name="VALUE">
+                                  <block type="lists_getIndex" id="b476">
+                                    <mutation statement="false" at="true"/>
+                                    <field name="MODE">GET</field>
+                                    <field name="WHERE">FROM_END</field>
+                                    <value name="VALUE">
+                                      <block type="variables_get" id="b475">
+                                        <field name="VAR" id="v_macd_signal_list">MACD signal list</field>
+                                      </block>
+                                    </value>
+                                    <value name="AT">
+                                      <block type="math_number" id="b477">
+                                        <field name="NUM">1</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="variables_set" id="b482">
+                                    <field name="VAR" id="v_macd_signal_prev">MACD signal prev</field>
+                                    <value name="VALUE">
+                                      <block type="lists_getIndex" id="b480">
+                                        <mutation statement="false" at="true"/>
+                                        <field name="MODE">GET</field>
+                                        <field name="WHERE">FROM_END</field>
+                                        <value name="VALUE">
+                                          <block type="variables_get" id="b479">
+                                            <field name="VAR" id="v_macd_signal_list">MACD signal list</field>
+                                          </block>
+                                        </value>
+                                        <value name="AT">
+                                          <block type="math_number" id="b481">
+                                            <field name="NUM">2</field>
+                                          </block>
+                                        </value>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="controls_if" id="b509">
+                                        <mutation elseif="1" else="0"/>
+                                        <value name="IF0">
+                                          <block type="logic_operation" id="b493">
+                                            <field name="OP">AND</field>
+                                            <value name="A">
+                                              <block type="logic_compare" id="b485">
+                                                <field name="OP">GT</field>
+                                                <value name="A">
+                                                  <block type="variables_get" id="b483">
+                                                    <field name="VAR" id="v_macd_now">MACD now</field>
+                                                  </block>
+                                                </value>
+                                                <value name="B">
+                                                  <block type="variables_get" id="b484">
+                                                    <field name="VAR" id="v_macd_signal_now">MACD signal now</field>
+                                                  </block>
+                                                </value>
+                                              </block>
+                                            </value>
+                                            <value name="B">
+                                              <block type="logic_operation" id="b492">
+                                                <field name="OP">OR</field>
+                                                <value name="A">
+                                                  <block type="logic_compare" id="b488">
+                                                    <field name="OP">EQ</field>
+                                                    <value name="A">
+                                                      <block type="variables_get" id="b486">
+                                                        <field name="VAR" id="v_cross_only">Cross only</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="B">
+                                                      <block type="math_number" id="b487">
+                                                        <field name="NUM">0</field>
+                                                      </block>
+                                                    </value>
+                                                  </block>
+                                                </value>
+                                                <value name="B">
+                                                  <block type="logic_compare" id="b491">
+                                                    <field name="OP">LTE</field>
+                                                    <value name="A">
+                                                      <block type="variables_get" id="b489">
+                                                        <field name="VAR" id="v_macd_prev">MACD prev</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="B">
+                                                      <block type="variables_get" id="b490">
+                                                        <field name="VAR" id="v_macd_signal_prev">MACD signal prev</field>
+                                                      </block>
+                                                    </value>
+                                                  </block>
+                                                </value>
+                                              </block>
+                                            </value>
+                                          </block>
+                                        </value>
+                                        <statement name="DO0">
+                                          <block type="variables_set" id="b506">
+                                            <field name="VAR" id="v_trade_signal">Trade signal</field>
+                                            <value name="VALUE">
+                                              <block type="math_number" id="b505">
+                                                <field name="NUM">1</field>
+                                              </block>
+                                            </value>
+                                          </block>
+                                        </statement>
+                                        <value name="IF1">
+                                          <block type="logic_operation" id="b504">
+                                            <field name="OP">AND</field>
+                                            <value name="A">
+                                              <block type="logic_compare" id="b496">
+                                                <field name="OP">LT</field>
+                                                <value name="A">
+                                                  <block type="variables_get" id="b494">
+                                                    <field name="VAR" id="v_macd_now">MACD now</field>
+                                                  </block>
+                                                </value>
+                                                <value name="B">
+                                                  <block type="variables_get" id="b495">
+                                                    <field name="VAR" id="v_macd_signal_now">MACD signal now</field>
+                                                  </block>
+                                                </value>
+                                              </block>
+                                            </value>
+                                            <value name="B">
+                                              <block type="logic_operation" id="b503">
+                                                <field name="OP">OR</field>
+                                                <value name="A">
+                                                  <block type="logic_compare" id="b499">
+                                                    <field name="OP">EQ</field>
+                                                    <value name="A">
+                                                      <block type="variables_get" id="b497">
+                                                        <field name="VAR" id="v_cross_only">Cross only</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="B">
+                                                      <block type="math_number" id="b498">
+                                                        <field name="NUM">0</field>
+                                                      </block>
+                                                    </value>
+                                                  </block>
+                                                </value>
+                                                <value name="B">
+                                                  <block type="logic_compare" id="b502">
+                                                    <field name="OP">GTE</field>
+                                                    <value name="A">
+                                                      <block type="variables_get" id="b500">
+                                                        <field name="VAR" id="v_macd_prev">MACD prev</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="B">
+                                                      <block type="variables_get" id="b501">
+                                                        <field name="VAR" id="v_macd_signal_prev">MACD signal prev</field>
+                                                      </block>
+                                                    </value>
+                                                  </block>
+                                                </value>
+                                              </block>
+                                            </value>
+                                          </block>
+                                        </value>
+                                        <statement name="DO1">
+                                          <block type="variables_set" id="b508">
+                                            <field name="VAR" id="v_trade_signal">Trade signal</field>
+                                            <value name="VALUE">
+                                              <block type="math_number" id="b507">
+                                                <field name="NUM">-1</field>
+                                              </block>
+                                            </value>
+                                          </block>
+                                        </statement>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+  <block type="before_purchase" id="b566" x="0" y="1500">
+    <statement name="BEFOREPURCHASE_STACK">
+      <block type="controls_if" id="b565">
+        <mutation elseif="1" else="0"/>
+        <value name="IF0">
+          <block type="logic_compare" id="b559">
+            <field name="OP">EQ</field>
+            <value name="A">
+              <block type="variables_get" id="b557">
+                <field name="VAR" id="v_trade_signal">Trade signal</field>
+              </block>
+            </value>
+            <value name="B">
+              <block type="math_number" id="b558">
+                <field name="NUM">1</field>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="purchase" id="b560">
+            <field name="PURCHASE_LIST">CALL</field>
+          </block>
+        </statement>
+        <value name="IF1">
+          <block type="logic_compare" id="b563">
+            <field name="OP">EQ</field>
+            <value name="A">
+              <block type="variables_get" id="b561">
+                <field name="VAR" id="v_trade_signal">Trade signal</field>
+              </block>
+            </value>
+            <value name="B">
+              <block type="math_number" id="b562">
+                <field name="NUM">-1</field>
+              </block>
+            </value>
+          </block>
+        </value>
+        <statement name="DO1">
+          <block type="purchase" id="b564">
+            <field name="PURCHASE_LIST">PUT</field>
+          </block>
+        </statement>
+      </block>
+    </statement>
+  </block>
+  <block type="after_purchase" id="b600" x="0" y="1760">
+    <statement name="AFTERPURCHASE_STACK">
+      <block type="controls_if" id="b599">
+        <mutation elseif="0" else="1"/>
+        <value name="IF0">
+          <block type="contract_check_result" id="b585">
+            <field name="CHECK_RESULT">win</field>
+          </block>
+        </value>
+        <statement name="DO0">
+          <block type="variables_set" id="b568">
+            <field name="VAR" id="v_stake">Stake</field>
+            <value name="VALUE">
+              <block type="variables_get" id="b567">
+                <field name="VAR" id="v_initial_stake">Initial stake</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set" id="b570">
+                <field name="VAR" id="v_loss_streak">Loss streak</field>
+                <value name="VALUE">
+                  <block type="math_number" id="b569">
+                    <field name="NUM">0</field>
+                  </block>
+                </value>
+              </block>
+            </next>
+          </block>
+        </statement>
+        <statement name="ELSE">
+          <block type="math_change" id="b571">
+            <field name="VAR" id="v_loss_streak">Loss streak</field>
+            <value name="DELTA">
+              <shadow type="math_number" id="b572">
+                <field name="NUM">1</field>
+              </shadow>
+            </value>
+            <next>
+              <block type="controls_if" id="b584">
+                <mutation elseif="0" else="1"/>
+                <value name="IF0">
+                  <block type="logic_compare" id="b575">
+                    <field name="OP">GTE</field>
+                    <value name="A">
+                      <block type="variables_get" id="b573">
+                        <field name="VAR" id="v_loss_streak">Loss streak</field>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="variables_get" id="b574">
+                        <field name="VAR" id="v_max_steps">Max steps</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <statement name="DO0">
+                  <block type="variables_set" id="b577">
+                    <field name="VAR" id="v_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="variables_get" id="b576">
+                        <field name="VAR" id="v_initial_stake">Initial stake</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set" id="b579">
+                        <field name="VAR" id="v_loss_streak">Loss streak</field>
+                        <value name="VALUE">
+                          <block type="math_number" id="b578">
+                            <field name="NUM">0</field>
+                          </block>
+                        </value>
+                      </block>
+                    </next>
+                  </block>
+                </statement>
+                <statement name="ELSE">
+                  <block type="variables_set" id="b583">
+                    <field name="VAR" id="v_stake">Stake</field>
+                    <value name="VALUE">
+                      <block type="math_arithmetic" id="b582">
+                        <field name="OP">MULTIPLY</field>
+                        <value name="A">
+                          <block type="variables_get" id="b580">
+                            <field name="VAR" id="v_stake">Stake</field>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="variables_get" id="b581">
+                            <field name="VAR" id="v_martingale">Martingale</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </statement>
+              </block>
+            </next>
+          </block>
+        </statement>
+        <next>
+          <block type="controls_if" id="b598">
+            <mutation elseif="1" else="1"/>
+            <value name="IF0">
+              <block type="logic_compare" id="b588">
+                <field name="OP">GTE</field>
+                <value name="A">
+                  <block type="total_profit" id="b586"/>
+                </value>
+                <value name="B">
+                  <block type="variables_get" id="b587">
+                    <field name="VAR" id="v_take_profit">Take profit</field>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="notify" id="b589">
+                <field name="NOTIFICATION_TYPE">success</field>
+                <field name="NOTIFICATION_SOUND">silent</field>
+                <value name="MESSAGE">
+                  <block type="text" id="b590">
+                    <field name="TEXT">Take profit reached</field>
+                  </block>
+                </value>
+              </block>
+            </statement>
+            <value name="IF1">
+              <block type="logic_compare" id="b594">
+                <field name="OP">LTE</field>
+                <value name="A">
+                  <block type="total_profit" id="b591"/>
+                </value>
+                <value name="B">
+                  <block type="math_single" id="b593">
+                    <field name="OP">NEG</field>
+                    <value name="NUM">
+                      <block type="variables_get" id="b592">
+                        <field name="VAR" id="v_stop_loss">Stop loss</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <statement name="DO1">
+              <block type="notify" id="b595">
+                <field name="NOTIFICATION_TYPE">error</field>
+                <field name="NOTIFICATION_SOUND">silent</field>
+                <value name="MESSAGE">
+                  <block type="text" id="b596">
+                    <field name="TEXT">Stop loss reached</field>
+                  </block>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="trade_again" id="b597"/>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </statement>
+  </block>
+</xml>

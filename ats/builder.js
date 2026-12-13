@@ -630,8 +630,24 @@ function paint() {
   paintDrawer(); feed(v);
   paintLimits(); paintMode();
 }
+/* Starter bots (v4.38.0): thirteen ready-made Martingale + TP $5 + SL $2.50 bots (Differs ones use M12) live as plain XML files in ats/bots/. The first time the ADMIN opens the Builder
+ * they are saved into that account's own saved-bots list (same save call as the Save button), once, skipping any name already there. Friends' accounts are not touched. */
+const LIB = [['SMA Cross 9/21 Martingale', 'sma_cross_9_21_martingale'], ['EMA Cross 9/21 Martingale', 'ema_cross_9_21_martingale'], ['Bollinger Bands 9/21 Martingale', 'bollinger_bands_9_21_martingale'], ['MACD 12/26/9 Martingale', 'macd_martingale'], ['RSI 14 (80/20) Martingale', 'rsi_14_80_20_martingale'],
+  ['Digits Over/Under Martingale', 'digits_over_under_martingale'], ['Digits Even/Odd Martingale', 'digits_even_odd_martingale'], ['Digits O/U Streak Martingale', 'digits_over_under_streak_martingale'], ['Digits E/O Streak Martingale', 'digits_even_odd_streak_martingale'], ['Higher/Lower Auto Barrier Martingale', 'higher_lower_auto_barrier_martingale'],
+  ['Differs · Double Digit (M12)', 'differs_double_digit_m12'], ['Differs · Least Digit 100t (M12)', 'differs_least_100t_m12'], ['Differs · Lowest % 25t (M12)', 'differs_lowest_25t_m12']];
+const LS_LIB = 'ats.builder.lib.v1';
+async function installLib() {
+  const me = R() && R().st && R().st.me; if (!me || me.role !== 'admin') return; try { if (localStorage.getItem(LS_LIB)) return; } catch (e) { }
+  const have = new Set(bots.map(b => b.name)), todo = LIB.filter(x => !have.has(x[0]));
+  if (!todo.length) { try { localStorage.setItem(LS_LIB, '1'); } catch (e) { } return; }
+  if (bots.length + todo.length > 40) return toast({ level: 'warn', title: 'Starter bots not added', text: 'Delete a few saved bots first (the limit is 40).' });
+  let added = 0;
+  try { for (const [name, file] of todo) { const r = await fetch(new URL('bots/' + file + '.xml', location.href).href + '?v=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('Could not load ' + file);
+      const d = await api('POST', '/api/builder/save', { name, xml: await r.text() }); bots = d.bots || bots; added++; }
+    try { localStorage.setItem(LS_LIB, '1'); } catch (e) { } paintPick(); toast({ level: 'ok', title: added + ' starter bots added', text: 'Pick one from the saved-bots list.' }); }
+  catch (e) { if (added) paintPick(); toast({ level: 'bad', title: 'Starter bots: ' + e.message }); } }
 async function show(on) { if (!on) return; mount(); const sec = $('v-builder'); if (sec) sec.hidden = false; paint();
-  try { if (!ws) await ensureWs(); await refreshList(); if (!cur) { let id = null; try { id = localStorage.getItem(LS_CUR); } catch (e) { } const v = view(); if (v && v.on && v.run) id = v.run.bid;
+  try { if (!ws) await ensureWs(); await refreshList(); await installLib(); if (!cur) { let id = null; try { id = localStorage.getItem(LS_CUR); } catch (e) { } const v = view(); if (v && v.on && v.run) id = v.run.bid;
       if (id && bots.some(b => b.id === id)) await open(id); else if (bots[0]) await open(bots[0].id); else await newBot(); }
     else window.Blockly.svgResize(ws); paint(); }
   catch (e) { const el = $('blWs'); if (!ws && el) el.innerHTML = `<p class="muted" style="padding:16px">${esc(e.message)}</p>`; else toast({ level: 'bad', title: e.message }); } }

@@ -2,13 +2,17 @@
  * Blockly is loaded on first open from a pinned CDN build. Block types and fields follow Deriv Bot (DBot) so its XML files import. */
 (() => {
 'use strict';
-const A = () => window.ATSApp, R = () => window.ATSRemote;
+/* v4.38.1: the Analyzer's browser-side Bot Builder (local-builder.js) reuses this exact editor through window.__BLHOST
+ * (its own toasts/sheets, local saved bots and an in-browser runner). Without a host (inside the ATS) nothing changes. */
+const H = window.__BLHOST || null;
+const A = () => H ? H.A : window.ATSApp, R = () => H ? H.R : window.ATSRemote;
+const NS = (H && H.ns) || 'ats.builder';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const money = (x, s) => A() ? A().money(x, s) : '$' + (+x || 0).toFixed(2);
 const toast = o => A() && A().toast(o);
 const CDN = ['https://cdn.jsdelivr.net/npm/blockly@11.2.2/', 'https://unpkg.com/blockly@11.2.2/'];
-const LS_CUR = 'ats.builder.cur';
+const LS_CUR = NS + '.cur';
 let mounted = false, loading = null, ws = null, bots = [], cur = null, dirty = false, unknown = [], guards = null, mode = 'demo', logOpen = false, limOpen = false, lastSig = '', suppress = false;
 
 /* ---------- page ---------- */
@@ -189,7 +193,7 @@ function mount() {
   $('blTabs').onclick = e => { const b = e.target.closest('button[data-t]'); if (!b) return; drawer(true, b.dataset.t); };
   $('blPane').onclick = e => { const a = e.target.closest('[data-act]'); if (a) { const k = a.dataset.act; if (k === 'run') runStop(); else if (k === 'clear') resetRun(); return; }
     const r = e.target.closest('.bl-txr'); if (!r) return; txOpen = txOpen === r.dataset.id ? null : r.dataset.id; paintDrawer(true); };
-  try { const t = localStorage.getItem('ats.builder.tab'); if (['sum', 'tx', 'jr', 'chart'].includes(t)) drTab = t; } catch (er) { }
+  try { const t = localStorage.getItem(NS + '.tab'); if (['sum', 'tx', 'jr', 'chart'].includes(t)) drTab = t; } catch (er) { }
   $('blPick').onchange = e => { const id = e.target.value; confirmDiscard().then(ok => { if (ok) open(id); else e.target.value = cur && cur.id || ''; }); };
   document.querySelectorAll('#blMode button').forEach(b => b.onclick = () => { if ((view() || {}).on) return; mode = b.dataset.m; paintMode(); });
   $('blLimBtn').onclick = () => { limOpen = !limOpen; $('blLim').hidden = !limOpen; };
@@ -465,7 +469,7 @@ function importSheet() {
   setTimeout(() => { const f = $('blFile'), p = $('blPaste'); if (p) p.oninput = () => { window.__blImp = p.value; };
     if (f) f.onchange = () => { const fl = f.files && f.files[0]; if (!fl) return; if (fl.size > 600000) return toast({ level: 'bad', title: 'File is too big (max 600 KB)' }); const rd = new FileReader(); rd.onload = () => { window.__blImp = String(rd.result || ''); window.__blImpName = fl.name; if (p) p.value = window.__blImp.slice(0, 4000) + (window.__blImp.length > 4000 ? '\n…' : ''); }; rd.readAsText(fl); }; }, 60); }
 /* Deriv "prompt" blocks (Set target profit $, Set stop loss $ …) are asked here in an iOS-style dialog before the run; the answers go to the server as plain numbers/text, the editor keeps the prompts. */
-const LS_PV = 'ats.builder.pv', LS_SRC = 'ats.builder.src.';
+const LS_PV = NS + '.pv', LS_SRC = NS + '.src.';
 function promptBlocks() { return ws ? ws.getAllBlocks(false).filter(b => (b.type === 'text_prompt_ext' || b.type === 'text_prompt') && !b.isInFlyout && b.isEnabled()) : []; }
 async function askPrompts() { const list = promptBlocks(); if (!list.length) return { xml: null };
   let mem = {}; try { mem = JSON.parse(localStorage.getItem(LS_PV) || '{}') || {}; } catch (e) { }
@@ -502,19 +506,19 @@ function paintLimits() { const el = $('blLim'); if (!el || !guards) return; cons
   const sig = JSON.stringify(g) + on; if (el.dataset.sig === sig) return; el.dataset.sig = sig;
   const f = (k, nm, step) => `<div><label for="blG_${k}">${nm}</label><input id="blG_${k}" type="number" inputmode="decimal" step="${step}" value="${esc(g[k])}" ${on ? 'disabled' : ''}></div>`;
   el.innerHTML = `<div class="bl-g">${f('max_stake', 'Max stake $', '0.01')}${f('day_sl', 'Daily stop $', '0.5')}${f('day_tp', 'Daily target $', '0.5')}${f('max_consec', 'Max losses in a row', '1')}${f('min_gap_s', 'Seconds between buys', '1')}${f('per_hour', 'Buys per hour', '1')}</div>
-    <p class="muted small" style="margin:8px 0">The server enforces these. A bot cannot change them.</p><button type="button" class="btn sm primary" id="blGSave" ${on ? 'disabled' : ''}>Save limits</button>`;
+    <p class="muted small" style="margin:8px 0">${esc((H && H.limitsNote) || 'The server enforces these. A bot cannot change them.')}</p><button type="button" class="btn sm primary" id="blGSave" ${on ? 'disabled' : ''}>Save limits</button>`;
   $('blGSave').onclick = async () => { const body = {}; for (const k of Object.keys(g)) { const i = $('blG_' + k); if (i) body[k] = +i.value; } try { const d = await api('POST', '/api/builder/guards', body); guards = d.guards; el.dataset.sig = ''; paintLimits(); toast({ level: 'ok', title: 'Limits saved' }); } catch (e) { toast({ level: 'bad', title: e.message }); } }; }
 const view = () => R() && R().st && R().st.builder;
 /* ---------- run panel (Summary | Transactions | Journal), like Deriv Bot ---------- */
 let drOpen = false, drTab = 'sum', txOpen = null, txRows = [], txAt = 0, txSig = '', txBusy = false, drSig = '', startAt = 0, logMark = null;
-const LS_RESET = 'ats.builder.reset';
+const LS_RESET = NS + '.reset';
 const resetMap = () => { try { return JSON.parse(localStorage.getItem(LS_RESET) || '{}') || {}; } catch (e) { return {}; } };
 const botKey = () => (cur && cur.id) || 'new';
 const since = () => +resetMap()[botKey()] || 0;
 const tfmt = (t, d) => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: 'Asia/Bahrain', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }, d ? { day: '2-digit', month: 'short' } : {})).format(new Date(t * 1000)).replace(',', '');
-const CTL = { CALL: ['Rise', 'R'], PUT: ['Fall', 'F'], CALLE: ['Rise=', 'R'], PUTE: ['Fall=', 'F'], DIGITEVEN: ['Even', 'E'], DIGITODD: ['Odd', 'O'], DIGITOVER: ['Over', 'O'], DIGITUNDER: ['Under', 'U'], DIGITMATCH: ['Matches', 'M'], DIGITDIFF: ['Differs', 'D'] };
+const CTL = { CALL: ['Rise', 'R'], PUT: ['Fall', 'F'], CALLE: ['Rise=', 'R'], PUTE: ['Fall=', 'F'], DIGITEVEN: ['Even', 'E'], DIGITODD: ['Odd', 'O'], DIGITOVER: ['Over', 'O'], DIGITUNDER: ['Under', 'U'], DIGITMATCH: ['Matches', 'M'], DIGITDIFF: ['Differs', 'D'], HIGHER: ['Higher', 'H'], LOWER: ['Lower', 'L'] };
 const f2 = x => (Math.round((+x || 0) * 100) / 100).toFixed(2);
-function drawer(open, tab) { if (tab) { drTab = tab; try { localStorage.setItem('ats.builder.tab', drTab); } catch (er) { } }
+function drawer(open, tab) { if (tab) { drTab = tab; try { localStorage.setItem(NS + '.tab', drTab); } catch (er) { } }
   drOpen = !!open; const o = $('blSum'); if (!o) return; o.hidden = !drOpen; document.body.classList.toggle('bl-ovon', drOpen);
   document.querySelectorAll('#blTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === drTab));
   if (drOpen) { loadTx(true); paintDrawer(true); } else chartStop(); }
@@ -525,10 +529,10 @@ function myRows() { const v = view() || {}, nm = 'Builder: ' + ((cur && cur.name
 function sumOf(rows) { const o = { stake: 0, payout: 0, runs: 0, won: 0, lost: 0, pnl: 0 };
   for (const h of rows) { o.runs++; o.stake += +h.buy_price || +h.stake || 0; if (h.status === 'settled') { const pr = +h.profit || 0; o.pnl += pr; if (pr > 0) { o.won++; o.payout += (+h.buy_price || +h.stake || 0) + pr; } else o.lost++; } }
   for (const k of ['stake', 'payout', 'pnl']) o[k] = Math.round(o[k] * 100) / 100; return o; }
-function paintTot(rows, v) { const el = $('blTot'); if (!el) return; if (drTab === 'jr') { el.hidden = true; return; } el.hidden = false;
+function paintTot(rows, v) { const el = $('blTot'); if (!el) return; if (drTab === 'jr') { el.hidden = true; return; } el.hidden = false; const totL = el.scrollLeft;
   const s = sumOf(rows), st = (R() && R().st) || {}, a = st.account || {}, m = (v.on && v.mode) || mode, cl = x => x > 0 ? 'up' : x < 0 ? 'dn' : '';
   el.innerHTML = `<table><tr><th>Account</th><th>No. of runs</th><th>Total stake</th><th>Total payout</th><th>Win</th><th>Loss</th><th>Total profit/loss</th><th>Balance</th></tr>
-    <tr><td>${esc(a.prefix || (m === 'real' ? 'Real' : 'Demo'))}</td><td>${s.runs}</td><td>${f2(s.stake)}</td><td>${f2(s.payout)}</td><td class="up">${s.won}</td><td class="dn">${s.lost}</td><td class="${cl(s.pnl)}">${f2(s.pnl)}</td><td>${a.balance != null ? esc(f2(a.balance) + ' ' + (a.currency || 'USD')) : '—'}</td></tr></table>`; }
+    <tr><td>${esc(a.prefix || (m === 'real' ? 'Real' : 'Demo'))}</td><td>${s.runs}</td><td>${f2(s.stake)}</td><td>${f2(s.payout)}</td><td class="up">${s.won}</td><td class="dn">${s.lost}</td><td class="${cl(s.pnl)}">${f2(s.pnl)}</td><td>${a.balance != null ? esc(f2(a.balance) + ' ' + (a.currency || 'USD')) : '—'}</td></tr></table>`;; if (totL) el.scrollLeft = totL; }
 function pnlOf(h, v) { return h.status === 'settled' ? +h.profit : (v.open && String(v.open.contract_id) === String(h.contract_id) && v.open.profit != null ? +v.open.profit : null); }
 function paintDrawer(force) {
   if (!mounted || !$('blPane')) return; const v = view() || {}, on = !!v.on, rows = myRows(), lg = (v.log || []).filter(x => x.t > since());
@@ -542,7 +546,7 @@ function paintDrawer(force) {
   paintTot(rows, v);
   if (drTab === 'chart') { if (!$('blCh')) pane.innerHTML = `<div class="bl-chw"><div class="bl-chh"><span id="blChS"></span><b id="blChP">—</b></div><canvas id="blCh"></canvas><div class="bl-chl"><span class="e">Entry</span><span class="w">Win exit</span><span class="l">Loss exit</span></div></div>`;
     chartStart(chartSym(rows)); chartDraw(); return; }
-  chartStop(); const st = pane.scrollTop;
+  chartStop(); const st = pane.scrollTop, tw0 = pane.querySelector('.bl-tw'), twL = tw0 ? tw0.scrollLeft : 0, twT = tw0 ? tw0.scrollTop : 0; // v4.38.1: keep the trade table's side scroll across updates
   if (drTab === 'sum') { const last = rows[0], opn = v.open, settledRecent = last && last.status === 'settled' && last.settled_t && Date.now() / 1000 - last.settled_t < 4;
     const starting = (v.running || startAt) && !opn && !(r.runs) && !rows.some(h => h.t * 1000 >= (startAt || Date.now()) - 5000);
     const pill = on || startAt ? (starting ? ['', 'Bot is starting…'] : ['run', 'Bot is running…']) : (rows.length || lg.length || v.status === 'halted') ? ['', 'Bot has stopped.'] : ['idle', 'Bot is not running'];
@@ -563,7 +567,7 @@ function paintDrawer(force) {
         ${txOpen === id ? `<div class="bl-txd"><span>Contract</span><b>#${esc(id)}</b><span>Type</span><b>${esc(h.contract_type || '')}${bar}</b><span>Duration</span><b>${esc(h.duration || '—')}</b><span>Buy price</span><b>${money(+h.buy_price || +h.stake || 0)}</b><span>Payout</span><b>${h.payout ? money(+h.payout) : '—'}</b><span>Profit/loss</span><b class="${cls}">${pr == null ? '—' : money(pr, true)}</b><span>Entry spot</span><b>${h.entry_spot != null ? esc(h.entry_spot) : '—'}</b><span>Exit spot</span><b>${h.exit_spot != null ? esc(h.exit_spot) : '—'}</b><span>Bought</span><b>${tfmt(h.t, true)}</b><span>Closed</span><b>${h.settled_t ? tfmt(h.settled_t, true) : '—'}</b><span>Account</span><b>${h.mode === 'real' ? 'Real' : 'Demo'}</b></div>` : ''}</li>`; }).join('')}</ul>`
       : `<div class="bl-empty">There are no transactions to display.</div>`; }
   else { pane.innerHTML = lg.length ? `<ul class="bl-log">${lg.slice().reverse().map(x => `<li class="${esc(x.k)}"><em>${tfmt(x.t)}</em>${esc(x.m)}</li>`).join('')}</ul>` : `<div class="bl-empty">There are no messages to display.</div>`; }
-  pane.scrollTop = st; }
+  pane.scrollTop = st; const tw1 = pane.querySelector('.bl-tw'); if (tw1 && (twL || twT)) { tw1.scrollLeft = twL; tw1.scrollTop = twT; } }
 function csvOut() { const rows = myRows(), v = view() || {}; if (!rows.length) return toast({ level: 'warn', title: 'No transactions to download yet' });
   const q = x => { const s = x == null ? '' : String(x); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [['Timestamp', 'Reference', 'Trade type', 'Symbol', 'Entry spot', 'Exit spot', 'Buy price', 'Profit/loss', 'Status', 'Account'].join(',')].concat(rows.map(h => { const pr = pnlOf(h, v); return [tfmt(h.t, true), h.contract_id, h.contract_type, h.symbol, h.entry_spot, h.exit_spot, f2(+h.buy_price || +h.stake), pr == null ? '' : f2(pr), h.status === 'settled' ? 'Settled' : 'Pending', h.mode === 'real' ? 'Real' : 'Demo'].map(q).join(','); }));
@@ -635,8 +639,8 @@ function paint() {
 const LIB = [['SMA Cross 9/21 Martingale', 'sma_cross_9_21_martingale'], ['EMA Cross 9/21 Martingale', 'ema_cross_9_21_martingale'], ['Bollinger Bands 9/21 Martingale', 'bollinger_bands_9_21_martingale'], ['MACD 12/26/9 Martingale', 'macd_martingale'], ['RSI 14 (80/20) Martingale', 'rsi_14_80_20_martingale'],
   ['Digits Over/Under Martingale', 'digits_over_under_martingale'], ['Digits Even/Odd Martingale', 'digits_even_odd_martingale'], ['Digits O/U Streak Martingale', 'digits_over_under_streak_martingale'], ['Digits E/O Streak Martingale', 'digits_even_odd_streak_martingale'], ['Higher/Lower Auto Barrier Martingale', 'higher_lower_auto_barrier_martingale'],
   ['Differs · Double Digit (M12)', 'differs_double_digit_m12'], ['Differs · Least Digit 100t (M12)', 'differs_least_100t_m12'], ['Differs · Lowest % 25t (M12)', 'differs_lowest_25t_m12']];
-const LS_LIB = 'ats.builder.lib.v1';
-async function installLib() {
+const LS_LIB = NS + '.lib.v1';
+async function installLib() { if (H) return; // the Analyzer host preloads its own copy
   const me = R() && R().st && R().st.me; if (!me || me.role !== 'admin') return; try { if (localStorage.getItem(LS_LIB)) return; } catch (e) { }
   const have = new Set(bots.map(b => b.name)), todo = LIB.filter(x => !have.has(x[0]));
   if (!todo.length) { try { localStorage.setItem(LS_LIB, '1'); } catch (e) { } return; }
@@ -646,7 +650,7 @@ async function installLib() {
       const d = await api('POST', '/api/builder/save', { name, xml: await r.text() }); bots = d.bots || bots; added++; }
     try { localStorage.setItem(LS_LIB, '1'); } catch (e) { } paintPick(); toast({ level: 'ok', title: added + ' starter bots added', text: 'Pick one from the saved-bots list.' }); }
   catch (e) { if (added) paintPick(); toast({ level: 'bad', title: 'Starter bots: ' + e.message }); } }
-async function show(on) { if (!on) return; mount(); const sec = $('v-builder'); if (sec) sec.hidden = false; paint();
+async function show(on) { if (!on) return; mount(); const sec = $('v-builder'); if (sec) sec.hidden = false; if (H && H.mode && !(view() || {}).on) { const m = H.mode(); if (m === 'demo' || m === 'real') mode = m; } paint();
   try { if (!ws) await ensureWs(); await refreshList(); await installLib(); if (!cur) { let id = null; try { id = localStorage.getItem(LS_CUR); } catch (e) { } const v = view(); if (v && v.on && v.run) id = v.run.bid;
       if (id && bots.some(b => b.id === id)) await open(id); else if (bots[0]) await open(bots[0].id); else await newBot(); }
     else window.Blockly.svgResize(ws); paint(); }

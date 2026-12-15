@@ -258,7 +258,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
 // Deriv AI (v5.11.3): Gemini chat, alerts, local fallback — see ai.js
 if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=8'; document.body.appendChild(a); }
 // Manual trade + Charts (v5.12.2) — see trade.js, charts.js
-(() => { const t = document.createElement('script'); t.src = './trade.js?v=6'; document.body.appendChild(t); })();
+(() => { const t = document.createElement('script'); t.src = './trade.js?v=7'; document.body.appendChild(t); })();
 // Bot Builder in the browser (v4.38.1): same editor as the ATS Builder, runs on the Analyzer wallet account — see local-builder.js
 if (!window.__anBuilder) { const b = document.createElement('script'); b.src = './local-builder.js?v=4.38.1'; document.body.appendChild(b); }
 

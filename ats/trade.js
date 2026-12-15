@@ -74,7 +74,7 @@
       <div class="tr-an"><div class="tr-anh"><span id="trAnT">Last 50 ticks</span><div class="tr-n" id="trN"><button type="button" data-n="25">25</button><button type="button" data-n="50">50</button><button type="button" data-n="100">100</button></div></div><div id="trAn"></div></div>
       <div class="tr-sec"><label>Stake</label><div class="tr-chips" id="trStakeChips"></div><span class="tr-inp"><i>$</i><input id="trStake" type="text" inputmode="decimal" value="1" aria-label="Stake"></span></div>
       <div class="tr-sec" id="trDurSec"><label>Duration</label><div class="tr-dur"><input id="trDur" type="number" inputmode="numeric" value="5" min="1" aria-label="Duration"><div class="tr-seg" id="trUnit"></div></div></div>
-      <div class="tr-sec" id="trBarSec"><label>Barrier</label><span class="tr-inp"><input id="trBar" type="text" inputmode="decimal" value="+0.10" aria-label="Barrier offset"></span></div>
+      <div class="tr-sec" id="trBarSec"><label>Barrier</label><span class="tr-inp tr-barw"><button type="button" class="tr-pm" id="trBarSign" aria-label="Flip barrier sign">±</button><input id="trBar" type="text" inputmode="decimal" value="+0.10" aria-label="Barrier offset"></span></div>
       <div class="tr-sec" id="trDigSec"><label>Digit</label><div class="tr-digits" id="trDigits">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button type="button" data-d="${d}">${d}</button>`).join('')}</div></div>
       <div class="tr-sec" id="trMulSec"><label>Multiplier</label><div class="tr-chips" id="trMults"></div></div>
       <div class="tr-sec" id="trLimSec"><label>TP / SL</label><div class="tr-lim"><span class="tr-inp"><i>TP</i><input id="trTP" type="text" inputmode="decimal" placeholder="—" aria-label="Take profit"></span><span class="tr-inp"><i>SL</i><input id="trSL" type="text" inputmode="decimal" placeholder="—" aria-label="Stop loss"></span></div></div>
@@ -113,7 +113,7 @@
 .tr-types button.on,.tr-chips button.on,.tr-seg button.on,.tr-digits button.on{background:var(--green-bg);border-color:var(--green);color:var(--green)}
 .tr-sec{margin-bottom:10px}.tr-sec[hidden]{display:none}.tr-chips{display:inline-flex;gap:6px;margin-right:6px;vertical-align:middle;flex-wrap:wrap}
 .tr-inp{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg3);vertical-align:middle}
-.tr-inp i{font-style:normal;font-size:11.5px;font-weight:700;color:var(--muted)}.tr-inp input{width:64px;border:0;background:transparent;color:var(--text);font:600 13px inherit;font-family:inherit;outline:none;padding:0}
+.tr-barw{padding:0 8px 0 4px;gap:6px}.tr-pm{flex:none;width:24px;height:22px;padding:0;border-radius:7px;border:1px solid var(--line);background:var(--bg2);color:var(--text);font:800 13px inherit;font-family:inherit;line-height:20px;cursor:pointer;touch-action:manipulation}.tr-pm:active{background:var(--green-bg);border-color:var(--green);color:var(--green)}.tr-inp.tr-barw input{width:62px;text-align:left}.tr-inp i{font-style:normal;font-size:11.5px;font-weight:700;color:var(--muted)}.tr-inp input{width:64px;border:0;background:transparent;color:var(--text);font:600 13px inherit;font-family:inherit;outline:none;padding:0}
 .tr-dur{display:flex;gap:8px;align-items:center}.tr-dur input{width:58px;height:30px;border:1px solid var(--line);border-radius:10px;background:var(--bg3);color:var(--text);text-align:center;font:600 13px inherit;font-family:inherit}
 .tr-seg{display:flex;gap:6px}.tr-digits{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.tr-digits button{padding:0;height:30px;border-radius:9px}
 .tr-lim{display:flex;gap:8px}.tr-lim .tr-inp input{width:56px}
@@ -170,7 +170,12 @@
   $('trStake').addEventListener('input', e => { const v = +String(e.target.value).replace(',', '.'); if (v > 0) { S.stake = r2(v); stakeChips(); refresh(); } });
   $('trUnit').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.unit = b.dataset.u; const r = TYPES[S.type].units[S.unit]; S.dur = r[0] === 15 ? 15 : r[0] === 5 ? 5 : S.unit === 'm' ? 1 : 5; sync(); refresh(true); });
   $('trDur').addEventListener('change', e => { S.dur = +e.target.value; clampDur(); e.target.value = S.dur; refresh(true); });
-  $('trBar').addEventListener('change', e => { let v = String(e.target.value).trim().replace(',', '.'); if (v && !/^[+-]/.test(v)) v = '+' + v; S.barrier = v || TYPES.hl.barrier; e.target.value = S.barrier; refresh(true); });
+  const normBar = raw => { let v = String(raw == null ? '' : raw).replace(/[\u2212\u2012\u2013\u2014\u2015\uFE58\uFE63\uFF0D]/g, '-').replace(/,/g, '.').replace(/\s+/g, ''); if (!v) return ''; const neg = v[0] === '-'; v = v.replace(/[+-]/g, ''); return v ? (neg ? '-' : '+') + v : ''; };
+  const setBar = v => { S.barrier = normBar(v) || TYPES.hl.barrier; $('trBar').value = S.barrier; refresh(true); };
+  $('trBar').addEventListener('change', e => setBar(e.target.value));
+  $('trBar').addEventListener('input', e => { if (/[-\u2212\u2012\u2013\u2014\uFF0D]/.test(e.target.value) && /\d/.test(e.target.value)) { const n = normBar(e.target.value); if (n && n !== S.barrier) { S.barrier = n; refresh(true); } } });
+  $('trBar').addEventListener('blur', e => { e.target.value = S.barrier; });
+  $('trBarSign').addEventListener('click', () => { const n = normBar($('trBar').value) || S.barrier || TYPES.hl.barrier; setBar(n[0] === '-' ? '+' + n.slice(1) : '-' + n.slice(1)); });
   $('trDigits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.digit = +b.dataset.d; sync(); refresh(true); });
   $('trMults').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.mult = +b.dataset.m; sync(); refresh(true); });
   ['trTP', 'trSL'].forEach(id => $(id).addEventListener('change', e => { const v = +String(e.target.value).replace(',', '.'); e.target.value = v > 0 ? r2(v) : ''; S[id === 'trTP' ? 'tp' : 'sl'] = v > 0 ? r2(v) : ''; refresh(true); }));
@@ -414,7 +419,7 @@
   window.addEventListener('resize', paintAll);
   new MutationObserver(paintAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   renderHist(); sync();
-  const VER = '5.13.0', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.13.1', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } }; // only ever raise it
   setV(); [1500, 5000, 10000, 15000].forEach(t => setTimeout(setV, t));
   try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }

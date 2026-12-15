@@ -3,11 +3,12 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.39.2';
+const APP_VER = '4.39.3';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
-  const hide = () => { const b = el(); if (b) b.hidden = true; };
+  let hideT = null, shownSw = null;
+  const hide = () => { clearTimeout(hideT); const b = el(); if (b) b.hidden = true; };
   let refreshing = false, applying = false;
   const reloadOnce = () => { if (refreshing) return; refreshing = true; try { location.reload(); } catch (e) { location.href = location.href; } };
   // A new worker took control: reload once. If a field is still focused after Save, wait briefly, then reload anyway so the pill cannot stick.
@@ -32,9 +33,13 @@ const APP_VER = '4.39.2';
   const nudge = sw => { if (!sw) return; try { sw.postMessage({ type: 'skipWaiting' }); sw.postMessage('skipWaiting'); } catch (e) { } };
   const show = reg => {
     const b = el(); if (!b) return;
-    b.hidden = false;
+    // v4.39.3: show each waiting worker once, for a few seconds, small and dismissible — never re-shown by a mode switch or a later sync
+    const cur = waitingOf(reg); if (cur && cur === shownSw) return; shownSw = cur || shownSw;
+    b.innerHTML = 'Update<i class="upd-x" role="button" aria-label="Dismiss">×</i>';
+    b.hidden = false; clearTimeout(hideT); hideT = setTimeout(hide, 4500);
     b.onclick = async ev => {
       if (ev) ev.preventDefault();
+      if (ev && ev.target && ev.target.closest && ev.target.closest('.upd-x')) { hide(); return; }
       if (applying || refreshing) return;
       let r = reg;
       try { r = await navigator.serviceWorker.getRegistration() || reg; } catch (e) { }
@@ -385,7 +390,7 @@ function renderHome() {
       c.querySelector('[data-act=open]').onclick = () => id === 'mt5' ? go('mt5') : go('bot', id);
       const g = c.querySelector('[data-act=go]'); if (g) g.onclick = () => id === 'mt5' ? window.ATSMT5.toggle() : startStop(id); }); }
   $('stopAll').hidden = running < 1; $('stopAll').disabled = R.busy; $('stopAll').innerHTML = I.stop + 'Stop all';
-  const rec = bots.flatMap(x => x.recent.map(r => Object.assign({ bot_id: x.id }, r))).sort((a, b) => b.t - a.t).slice(0, 8);
+  const rec = bots.flatMap(x => x.recent.map(r => Object.assign({ bot_id: x.id }, r))).filter(h => (h.mode === 'real' ? 'real' : 'demo') === (real ? 'real' : 'demo')).sort((a, b) => b.t - a.t).slice(0, 8); /* v4.39.3: Demo and Real never mix */
   const rh = rec.length ? rec.map(h => tradeRow(h, true)).join('') : '<li class="empty">No trades yet</li>'; if ($('recent').innerHTML !== rh) $('recent').innerHTML = rh;
   const age = R.lastOk ? Math.round((Date.now() - R.lastOk) / 1000) : null;
   $('statusTxt').textContent = R.err ? 'Offline · ' + R.err : `Server v${st.version} · ${st.feed === 'open' ? 'feed live' : 'feed ' + st.feed}${age != null && age > 15 ? ' · ' + age + 's ago' : ''}`;
@@ -495,7 +500,7 @@ function liveHtml(x) { const d = x.day || {}, ss = x.ses, pos = x.pos;
     ${pos ? `<div class="pos"><span class="eyebrow">Open contract</span><b>${esc(pos.label || sideLabel(pos.type, pos.barrier) || (pos.dir === 'up' ? 'Rise' : 'Fall'))} · ${money(pos.stake)}</b>${pos.pnl != null ? `<span class="${cls(pos.pnl)}">${money(pos.pnl, true)}</span>` : ''}</div>` : ''}</section>`; }
 let lastLive = '', lastAn = '', lastBR = '';
 function tradeLogRows(id, recent) {
-  const rec = recent || [], hist = (R.hist && R.histBot === id && R.hist.rows) || [], seen = new Set(), out = [];
+  const rec = recent || [], hist = ((R.hist && R.histBot === id && R.hist.rows) || []).filter(h => (h.mode === 'real' ? 'real' : 'demo') === (isReal(R.st) ? 'real' : 'demo')), seen = new Set(), out = [];
   const add = h => { const k = String(h.contract_id || h.id || h.cid || ((h.t1 || h.t || '') + ':' + (h.profit != null ? h.profit : h.pnl))); if (k && seen.has(k)) return; if (k) seen.add(k); out.push(h); };
   rec.forEach(add); hist.forEach(add); return out;
 }
@@ -673,7 +678,7 @@ function renderStats() { const st = R.st, el = $('statsBody'); chips($('statsChi
   if (el.innerHTML !== html) el.innerHTML = html; }
 
 /* ---------- history ---------- */
-function histRows() { const rows = (R.hist && R.hist.rows) || []; return rows.filter(h => rowBot(h) !== 'rf1h' && (histBot === 'all' || rowBot(h) === histBot)).slice().reverse(); }
+function histRows() { const rows = (R.hist && R.hist.rows) || [], md = isReal(R.st) ? 'real' : 'demo'; /* v4.39.3: Demo and Real never mix */ return rows.filter(h => (h.mode === 'real' ? 'real' : 'demo') === md && rowBot(h) !== 'rf1h' && (histBot === 'all' || rowBot(h) === histBot)).slice().reverse(); }
 function renderHistory() { chips($('histChips'), histBot, k => { histBot = k; R.wantHist = k; $('histList').innerHTML = '<li class="empty">Loading…</li>'; R.refresh(true).catch(() => { }); renderHistory(); });
   if (R.histBot !== histBot) { if (!R.hist || R.histBot !== histBot) { $('histList').innerHTML = '<li class="empty">Loading…</li>'; return; } }
   const rows = histRows();

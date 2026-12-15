@@ -340,12 +340,54 @@
     if (pub.opening) return pub.opening;
     pub.opening = new Promise((res, rej) => { const w = new WebSocket(PUB); pub.ws = w; const t = setTimeout(() => rej(new Error('Scan offline')), 10000);
       w.onopen = () => { clearTimeout(t); pub.opening = null; res(); };
-      w.onclose = () => { pub.opening = null; Object.values(pub.pend).forEach(p => p.rej(new Error('closed'))); pub.pend = {}; };
+      w.onclose = () => { pub.opening = null; Object.values(pub.pend).forEach(p => p.rej(new Error('closed'))); pub.pend = {}; liveDown(); };
       w.onerror = () => { clearTimeout(t); pub.opening = null; rej(new Error('Scan offline')); };
-      w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } const p = pub.pend[m.req_id]; if (!p) return; delete pub.pend[m.req_id]; m.error ? p.rej(new Error(m.error.message || 'Error')) : p.res(m); }; });
+      w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } if (m.msg_type === 'tick' && m.tick) { try { liveTick(m.tick); } catch (_) { } return; }
+        const p = pub.pend[m.req_id]; if (!p) return; delete pub.pend[m.req_id]; m.error ? p.rej(new Error(m.error.message || 'Error')) : p.res(m); }; });
     return pub.opening;
   }
   const pubIO = { async send(q) { await pubOpen(); return new Promise((res, rej) => { const id = pub.id++; pub.pend[id] = { res, rej }; pub.ws.send(JSON.stringify(Object.assign({}, q, { req_id: id }))); setTimeout(() => { if (pub.pend[id]) { delete pub.pend[id]; rej(new Error('Timeout')); } }, 15000); }); } };
+
+  /* v4.39.12: Live Signals in real time. The scanner's public socket also carries one tick subscription per market that an open bot's cards need
+   *  (One market: the chosen market only; All markets / Off: every scanned market). Each market keeps its last ticks (seeded once from history),
+   *  and the cards are redrawn on every new tick, so no repeated history downloads and no extra sockets. */
+  const LV = { b: {}, want: {}, busy: {}, tickAt: 0, paintT: 0 };
+  function liveDown() { Object.keys(LV.b).forEach(k => { LV.b[k].sub = null; LV.b[k].seeded = false; }); }
+  function liveTick(t) { const sym = t.symbol; let x = LV.b[sym]; if (!x) { if (!LV.busy[sym]) return; x = LV.b[sym] = { prices: [], times: [], n: 0 }; } const ep = +t.epoch;
+    if (!x.seeded) { x.prices.push(+t.quote); x.times.push(ep); return; } // kept until the history arrives
+    if (x.times.length && ep <= x.times[x.times.length - 1]) return;
+    x.prices.push(+t.quote); x.times.push(ep); if (x.prices.length > 1100) { x.prices.splice(0, 100); x.times.splice(0, 100); }
+    x.n++; LV.tickAt = Date.now(); livePaintSoon(); }
+  function livePaintSoon() { if (LV.paintT) return; LV.paintT = setTimeout(() => { LV.paintT = 0; IDS.forEach(id => { if (liveShown(id)) { try { paintLive(id); } catch (_) { } } }); }, 40); }
+  const liveShown = id => !!($(id + 'Panel') && $(id + 'Panel').classList.contains('open'));
+  async function liveSeed(sym) { if (LV.busy[sym]) return; LV.busy[sym] = 1;
+    try { await pubOpen(); const h = await pubIO.send({ ticks_history: sym, count: 1000, end: 'latest', style: 'ticks', subscribe: 1 });
+      const hp = ((h.history && h.history.prices) || []).map(Number), ht = ((h.history && h.history.times) || []).map(Number);
+      const x = LV.b[sym] || (LV.b[sym] = { prices: [], times: [], n: 0 });
+      // ticks that arrived while the history was loading and are newer than its last tick are kept
+      const lastT = ht.length ? ht[ht.length - 1] : 0, keep = []; { for (let i = 0; i < x.times.length; i++) if (x.times[i] > lastT) keep.push(i); }
+      const kp = keep.map(i => x.prices[i]), kt = keep.map(i => x.times[i]);
+      x.prices = hp.concat(kp); x.times = ht.concat(kt); x.pip = h.pip_size != null ? h.pip_size : 2; x.sub = h.subscription && h.subscription.id; x.seeded = true;       livePaintSoon();
+    } catch (_) { } finally { LV.busy[sym] = 0; } }
+  function liveSync() { const want = {};
+    IDS.forEach(id => { if (!liveShown(id) && !(UI[id] && UI[id].runner && UI[id].runner.running)) return; if (!liveShown(id)) return; const s = settingsOf(id);
+      if (s.sigMode === 'one') { if (s.market) want[s.market] = 1; } else SYMS().forEach(x => { want[x.value] = 1; }); });
+    if (document.hidden) return;
+    Object.keys(want).forEach(sym => { const x = LV.b[sym]; if (!x || !x.seeded) { if (!x) LV.b[sym] = { prices: [], times: [], n: 0 }; liveSeed(sym); } });
+    Object.keys(LV.b).forEach(sym => { const x = LV.b[sym]; if (!want[sym] && x.sub) { try { pub.ws.send(JSON.stringify({ forget: x.sub })); } catch (_) { } x.sub = null; x.seeded = false; } });
+    LV.want = want; }
+  function liveRow(sym, n) { const x = LV.b[sym]; if (!x || !x.seeded) return null; const meta = SYMS().find(z => z.value === sym) || { name: sym };
+    const c = Math.max(20, Math.min(1000, n)), p = x.prices.slice(-c), t = x.times.slice(-c);
+    return { sym, name: meta.name, pip: x.pip != null ? x.pip : 2, m: analyzeTicks(p, t), avail: scanner.avail[sym] || [] }; }
+  function paintLive(id) { if (!liveShown(id)) return; const s = settingsOf(id);
+    if (s.sigMode === 'one') { const row = liveRow(s.market, s.ticks); if (!row) return; const c = oneCards(id, row.m ? row : null, (SYMS().find(z => z.value === s.market) || {}).name || s.market);
+      $(id + 'SigAName').textContent = c.name; $(id + 'SigBName').textContent = c.name; $(id + 'SigAPct').textContent = c.a; $(id + 'SigBPct').textContent = c.b; return; }
+    const list = withSupport(id, SYMS().map(x => liveRow(x.value, s.ticks)).filter(Boolean), s.dur, s.unit);
+    if (SYMS().some(x => !LV.b[x.value] || !LV.b[x.value].seeded)) return; // until every market is seeded, the scanner's own paint stays
+    const t = topSignals(id, list); if (!t) return; const dir = BOTS[id].sig === 'dir';
+    $(id + 'SigAName').textContent = t.a.name; $(id + 'SigBName').textContent = t.b.name;
+    $(id + 'SigAPct').textContent = (dir ? t.a.m.risePct : t.a.m.er * 100).toFixed(1) + '%';
+    $(id + 'SigBPct').textContent = (dir ? t.b.m.fallPct : t.b.m.er * 100).toFixed(1) + '%'; }
   const scanner = Scanner(pubIO, SYMS());
   let scanTicks = 100;
 
@@ -448,12 +490,16 @@
     const s = settingsOf(id); scanTicks = s.ticks;
     const list = withSupport(id, await scanner.scan(s.ticks), s.dur, s.unit);
     const t = topSignals(id, list);
-    if (s.sigMode === 'one') { const c = oneCards(id, list.find(z => z.sym === s.market), (SYMS().find(z => z.value === s.market) || {}).name || s.market); // v4.39.11: the chosen market only
-      $(id + 'SigAName').textContent = c.name; $(id + 'SigBName').textContent = c.name; $(id + 'SigAPct').textContent = c.a; $(id + 'SigBPct').textContent = c.b; }
-    else if (t) { const dir = BOTS[id].sig === 'dir';
-      $(id + 'SigAName').textContent = t.a.name; $(id + 'SigBName').textContent = t.b.name;
-      $(id + 'SigAPct').textContent = (dir ? t.a.m.risePct : t.a.m.er * 100).toFixed(1) + '%';
-      $(id + 'SigBPct').textContent = (dir ? t.b.m.fallPct : t.b.m.er * 100).toFixed(1) + '%'; }
+    const liveNow = liveShown(id) && (s.sigMode === 'one' ? !!(LV.b[s.market] && LV.b[s.market].seeded) : SYMS().every(x => LV.b[x.value] && LV.b[x.value].seeded));
+    if (liveNow) paintLive(id);
+    else {
+      if (s.sigMode === 'one') { const c = oneCards(id, list.find(z => z.sym === s.market), (SYMS().find(z => z.value === s.market) || {}).name || s.market); // v4.39.11: the chosen market only
+        $(id + 'SigAName').textContent = c.name; $(id + 'SigBName').textContent = c.name; $(id + 'SigAPct').textContent = c.a; $(id + 'SigBPct').textContent = c.b; }
+      else if (t) { const dir = BOTS[id].sig === 'dir';
+        $(id + 'SigAName').textContent = t.a.name; $(id + 'SigBName').textContent = t.b.name;
+        $(id + 'SigAPct').textContent = (dir ? t.a.m.risePct : t.a.m.er * 100).toFixed(1) + '%';
+        $(id + 'SigBPct').textContent = (dir ? t.b.m.fallPct : t.b.m.er * 100).toFixed(1) + '%'; }
+    }
     const hint = $(id + 'BarHint');
     if (hint && !(UI[id].runner && UI[id].runner.running) && !UI[id].lastAuto) { const x = list.find(z => z.sym === s.market) || (t && t.a); if (x && x.m) { const side = s.side === 'both' ? BOTS[id].sides[0][0] : s.side;
       const b = barrierFor(id, side, x.m, s.dur, s.unit, s.barrier, x.pip, x.m.dir);
@@ -462,8 +508,11 @@
   }
   let scanTimer = null;
   function scanLoop() { clearTimeout(scanTimer); const open = IDS.filter(id => $(id + 'Panel')?.classList.contains('open') || (UI[id].runner && UI[id].runner.running));
+    try { liveSync(); } catch (_) { }
     if (!open.length || document.hidden) { scanTimer = setTimeout(scanLoop, 4000); return; }
     Promise.all(open.map(id => scanFor(id).catch(() => { }))).finally(() => { scanTimer = setTimeout(scanLoop, 12000); }); }
+  setInterval(() => { try { liveSync(); } catch (_) { } }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { liveSync(); } catch (_) { } } });
 
   function popup(type, title, amount, sub) {
     const p = $('rfPopup'), box = $('rfPopupBox'); if (!p || !box) return; const ok = type === 'profit';

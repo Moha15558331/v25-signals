@@ -145,7 +145,7 @@
   function fixLive(b) { ['Note', 'LiveStatus', 'LiveDetail'].forEach(k => fixEl(b, $(b + k))); }
   let fixT = 0; const fixSoon = () => { clearTimeout(fixT); fixT = setTimeout(fixRows, 60); };
 
-  setInterval(() => ['rf', 'eo', 'ou'].forEach(b => { const p = $(b + 'Panel'), st = $(b + 'Start'); if (oneMode(b) && ((p && p.classList.contains('open')) || (st && st.disabled))) refresh(b); }), 1000);
+  setInterval(() => ['rf', 'eo', 'ou'].forEach(b => { const p = $(b + 'Panel'), st = $(b + 'Start'); if (oneMode(b) && ((p && p.classList.contains('open')) || (st && st.disabled))) { const x = LG.b[($(b + 'Market') || {}).value]; if (p && p.classList.contains('open') && x && x.seeded) { lgOne(b); return; } refresh(b); } }), 1000);
   function badge(card, on) { if (!card) return; let b = card.querySelector('.atsb-rvb'); if (on && !b) card.insertAdjacentHTML('beforeend', '<span class="atsb-rvb" title="Reverse on">R</span>'); else if (!on && b) b.remove(); }
   function initLegacy() {
     Object.keys(LEG).forEach(b => {
@@ -184,11 +184,80 @@
     if (pub.opening) return pub.opening;
     pub.opening = new Promise((res, rej) => { const w = new NWS(PUB); pub.ws = w; const t = setTimeout(() => { pub.opening = null; rej(new Error('Market data timeout')); }, 10000);
       w.onopen = () => { clearTimeout(t); pub.opening = null; res(); };
-      w.onclose = () => { pub.opening = null; Object.values(pub.pend).forEach(p => p.rej(new Error('Market data offline'))); pub.pend = {}; };
-      w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } const p = pub.pend[m.req_id]; if (!p) return; delete pub.pend[m.req_id]; m.error ? p.rej(new Error(m.error.message || 'Error')) : p.res(m); }; });
+      w.onclose = () => { pub.opening = null; Object.values(pub.pend).forEach(p => p.rej(new Error('Market data offline'))); pub.pend = {}; Object.keys(LG.b).forEach(k => { LG.b[k].sub = null; LG.b[k].seeded = false; }); setTimeout(() => { try { lgSync(); } catch (_) { } }, 3000); };
+      w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } if (m.msg_type === 'tick' && m.tick) { try { lgTick(m.tick); } catch (_) { } return; }
+        const p = pub.pend[m.req_id]; if (!p) return; delete pub.pend[m.req_id]; m.error ? p.rej(new Error(m.error.message || 'Error')) : p.res(m); }; });
     return pub.opening;
   }
   async function psend(q) { await pubOpen(); return new Promise((res, rej) => { const id = pub.id++; pub.pend[id] = { res, rej }; pub.ws.send(JSON.stringify(Object.assign({}, q, { req_id: id }))); setTimeout(() => { if (pub.pend[id]) { delete pub.pend[id]; rej(new Error('Timeout')); } }, 15000); }); }
+
+  /* v4.39.12: Live Signals of the original bots (Rise/Fall, Even/Odd, Over/Under, Matches/Differs) in real time.
+   *  The One market public socket also carries one tick subscription per market the open bot's cards need (One market: the chosen market;
+   *  All markets / Off: every scanned market). Each market keeps its last 1000 ticks (seeded once from history) and the cards are redrawn
+   *  on every new tick. Same figures as before: One market = analyse()'s own counts; All markets = the page scanner's statsFromPrices. */
+  const LG = { b: {}, busy: {}, paintT: 0 };
+  const LEGB = ['rf', 'eo', 'ou', 'md'];
+  const legOpen = b => { const p = $(b + 'Panel'); return !!p && p.classList.contains('open'); };
+  const sampleN = () => { try { return typeof getSampleSize === 'function' ? getSampleSize() : 100; } catch (_) { return 100; } };
+  function lgTick(t) { const sym = t.symbol; let x = LG.b[sym]; if (!x) { if (!LG.busy[sym]) return; x = LG.b[sym] = { prices: [], times: [], seeded: false }; } const ep = +t.epoch;
+    if (!x.seeded) { x.prices.push(+t.quote); x.times.push(ep); return; }
+    if (x.times.length && ep <= x.times[x.times.length - 1]) return;
+    x.prices.push(+t.quote); x.times.push(ep); if (x.prices.length > 1100) { x.prices.splice(0, 100); x.times.splice(0, 100); }
+    lgPaintSoon(); }
+  function lgPaintSoon() { if (LG.paintT) return; LG.paintT = setTimeout(() => { LG.paintT = 0; LEGB.forEach(b => { try { lgPaint(b); } catch (_) { } }); }, 40); }
+  async function lgSeed(sym) { if (LG.busy[sym]) return; LG.busy[sym] = 1;
+    try { const h = await psend({ ticks_history: sym, count: 1000, end: 'latest', style: 'ticks', subscribe: 1 });
+      const hp = ((h.history && h.history.prices) || []).map(Number), ht = ((h.history && h.history.times) || []).map(Number);
+      const x = LG.b[sym] || (LG.b[sym] = { prices: [], times: [] }), lastT = ht.length ? ht[ht.length - 1] : 0, kp = [], kt = [];
+      for (let i = 0; i < x.times.length; i++) if (x.times[i] > lastT) { kp.push(x.prices[i]); kt.push(x.times[i]); }
+      x.prices = hp.concat(kp); x.times = ht.concat(kt); x.pip = h.pip_size != null ? +h.pip_size : 2; x.sub = h.subscription && h.subscription.id; x.seeded = true; lgPaintSoon();
+    } catch (_) { } finally { LG.busy[sym] = 0; } }
+  function lgSync() { if (document.hidden) return; const want = {};
+    LEGB.forEach(b => { if (!legOpen(b)) return; if (b !== 'md' && oneMode(b)) { const m = ($(b + 'Market') || {}).value; if (m) want[m] = 1; } else SYMS().forEach(x => { want[x.value] = 1; }); });
+    Object.keys(want).forEach(sym => { const x = LG.b[sym]; if (!x || !x.seeded) { if (!x) LG.b[sym] = { prices: [], times: [], seeded: false }; lgSeed(sym); } });
+    Object.keys(LG.b).forEach(sym => { const x = LG.b[sym]; if (!want[sym] && x.sub) { try { pub.ws.send(JSON.stringify({ forget: x.sub })); } catch (_) { } x.sub = null; x.seeded = false; } }); }
+  const digitExcluded = v => { try { return typeof isDigitExcluded === 'function' ? isDigitExcluded(v) : false; } catch (_) { return false; } };
+  /** All-markets rows, same stats as the page scanner (statsFromPrices) on each market's last N ticks. */
+  function lgRows() { const n = sampleN(), out = [];
+    for (const m of SYMS()) { const x = LG.b[m.value]; if (!x || !x.seeded) return null; const prices = x.prices.slice(-n); if (prices.length < 2) continue;
+      const digits = prices.map(q => +q.toFixed(x.pip).slice(-1)), k = digits.length;
+      let even = 0; digits.forEach(d => { if (d % 2 === 0) even++; });
+      let rise = 0, fall = 0, eq = 0; for (let i = 1; i < k; i++) { if (prices[i] > prices[i - 1]) rise++; else if (prices[i] < prices[i - 1]) fall++; else eq++; }
+      const tot = rise + fall + eq || 1, freq = Array(10).fill(0); digits.forEach(d => freq[d]++); let mostD = 0, leastD = 0;
+      for (let d = 1; d <= 9; d++) { if (freq[d] > freq[mostD]) mostD = d; if (freq[d] < freq[leastD]) leastD = d; }
+      const od = dgv('ouOverDigit', 4), ud = dgv('ouUnderDigit', 5);
+      out.push({ sym: m.value, name: m.name, digits, evenPct: even / k * 100, oddPct: (k - even) / k * 100, risePct: rise / tot * 100, fallPct: fall / tot * 100,
+        overBot: digits.filter(d => d > od).length / k * 100, underBot: digits.filter(d => d < ud).length / k * 100, mostDigit: mostD, mostPct: freq[mostD] / k * 100, leastDigit: leastD, leastPct: freq[leastD] / k * 100 }); }
+    return out; }
+  const LG_CARDS = { md: ['mdMostMatchName', 'mdMostMatchPct', 'mdMostDifferName', 'mdMostDifferPct'] };
+  function lgAll(b) { const rows = lgRows(); if (!rows || !rows.length) return; const best = (l, f) => l.length ? l.reduce((a, z) => f(z) > f(a) ? z : a) : null;
+    const dig = rows.filter(r => !digitExcluded(r.sym)); let A, B;
+    if (b === 'rf') { const r = best(rows, z => z.risePct), f = best(rows, z => z.fallPct); A = [r.name, r.risePct.toFixed(1) + '%']; B = [f.name, f.fallPct.toFixed(1) + '%']; }
+    else if (b === 'eo') { const e = best(dig, z => z.evenPct), o = best(dig, z => z.oddPct); if (!e || !o) return; A = [e.name, e.evenPct.toFixed(1) + '%']; B = [o.name, o.oddPct.toFixed(1) + '%']; }
+    else if (b === 'ou') { const e = best(dig, z => z.overBot), o = best(dig, z => z.underBot); if (!e || !o) return; A = [e.name, e.overBot.toFixed(1) + '%']; B = [o.name, o.underBot.toFixed(1) + '%']; }
+    else { if (!dig.length) return; const c = LG_CARDS.md;
+      const predOn = !!($('mdPredSwitch') || {}).checked;
+      if (predOn) { const pd = dgv('mdDigit', 5), pc = z => z.digits.filter(d => d === pd).length / z.digits.length * 100; const m = dig.reduce((a, z) => pc(z) > pc(a) ? z : a), l = dig.reduce((a, z) => pc(z) < pc(a) ? z : a);
+        A = [m.name, 'D' + pd + ' · ' + pc(m).toFixed(1) + '%']; B = [l.name, 'D' + pd + ' · ' + pc(l).toFixed(1) + '%']; }
+      else { const m = best(dig, z => z.mostPct), l = dig.reduce((a, z) => z.leastPct < a.leastPct ? z : a); A = [m.name, 'D' + m.mostDigit + ' · ' + m.mostPct.toFixed(1) + '%']; B = [l.name, 'D' + l.leastDigit + ' · ' + l.leastPct.toFixed(1) + '%']; }
+      setT(c[0], A[0]); setT(c[1], A[1]); setT(c[2], B[0]); setT(c[3], B[1]); return; }
+    const c = CARD[b]; setT(c[0], A[0]); setT(c[1], A[1]); setT(c[2], B[0]); setT(c[3], B[1]); }
+  /** One market: the chosen market's own last N ticks, counted exactly as analyse() does. */
+  function lgOne(b) { const sym = ($(b + 'Market') || {}).value, x = LG.b[sym]; if (!x || !x.seeded) return; const n = nTicks(b), prices = x.prices.slice(-n), k = prices.length;
+    const digits = prices.map(p => +p.toFixed(x.pip).slice(-1)); let xx = 0, yy = 0;
+    if (k < (b === 'rf' ? 2 : 1)) { OA[b] = { b, sym, key: keyOf(b), nodata: true }; setCards(b); return; }
+    if (b === 'eo') { const ev = digits.filter(d => d % 2 === 0).length; xx = ev / (k || 1) * 100; yy = (k - ev) / (k || 1) * 100; }
+    else if (b === 'ou') { const od = dgv('ouOverDigit', 4), ud = dgv('ouUnderDigit', 5); xx = digits.filter(d => d > od).length / (k || 1) * 100; yy = digits.filter(d => d < ud).length / (k || 1) * 100; }
+    else { let rise = 0, fall = 0; for (let i = 1; i < prices.length; i++) { if (prices[i] > prices[i - 1]) rise++; else if (prices[i] < prices[i - 1]) fall++; } const t = Math.max(1, prices.length - 1); xx = rise / t * 100; yy = fall / t * 100; }
+    const prev = OA[b]; OA[b] = Object.assign({}, prev && prev.key === keyOf(b) ? prev : {}, { b, sym, key: keyOf(b), n: k, at: Date.now(), name: nameOf(sym), pip: x.pip, nodata: false, x: xx, y: yy });
+    setCards(b); }
+  function lgPaint(b) { if (!legOpen(b) || document.hidden) return; if (b !== 'md' && oneMode(b)) lgOne(b); else lgAll(b); }
+  setInterval(() => { try { lgSync(); } catch (_) { } }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { lgSync(); lgPaintSoon(); } catch (_) { } } });
+  // the page redraws its cards from its own slower scan; put the live figures back straight away
+  function lgGuard() { LEGB.forEach(b => { const c = CARD[b] || LG_CARDS[b]; const nm = $(c[0]), snip = nm && nm.closest('.rf-sig-snip'); if (!snip || snip.dataset.lgG) return; snip.dataset.lgG = '1';
+    new MutationObserver(() => { if (b !== 'md' && oneMode(b)) return; try { lgPaint(b); } catch (_) { } }).observe(snip, { childList: true, characterData: true, subtree: true }); }); }
+  setTimeout(lgGuard, 1500);
   function css() { if ($('atsbCss')) return; const st = document.createElement('style'); st.id = 'atsbCss';
     st.textContent = '.atsb-rvb{position:absolute;top:12px;right:57px;font-size:9px;font-weight:800;line-height:13px;padding:3px 6px;border-radius:20px;border:1px solid currentColor;color:var(--muted);pointer-events:none}' +
       '.atsb-r{display:inline-block;margin-left:5px;font-size:10px;font-weight:800;line-height:14px;padding:0 4px;border-radius:4px;border:1px solid currentColor;color:var(--muted);vertical-align:middle}' +
@@ -241,9 +310,44 @@
     else { set(b + 'Mart', s.mart > 0 ? s.mart : 'auto'); set(b + 'Ticks', s.ticks); click(b + 'SideSeg', 'v', s.side); click(b + 'SigSeg', 'v', s.sigMode === 'off' ? 'without' : s.sigMode === 'one' ? 'one' : 'with');
       const rv = $(b + 'Rev'); if (rv && rv.checked !== !!s.reverse) { rv.checked = !!s.reverse; rv.dispatchEvent(new Event('change')); } }
   }
+
+  /* v4.39.12: Target Profit / Stoploss popup for bots running on the server. The server only reports its state, so the poll checks each
+   *  server bot: when it is stopped by TP or SL and that end was not shown yet, show the same popup as the in-app bot (session P/L, wins · losses).
+   *  The last end shown is remembered, so it shows once, also when the bot ended while the app was closed. */
+  const SEEN = (() => { try { return JSON.parse(localStorage.getItem(LS + 'srvEnd') || '{}'); } catch (_) { return {}; } })();
+  const seenSave = () => { try { localStorage.setItem(LS + 'srvEnd', JSON.stringify(SEEN)); } catch (_) { } };
+  let popQ = [], popBusy = false;
+  function srvPopup(type, title, amount, sub) {
+    const p = $('rfPopup'), box = $('rfPopupBox'); if (!p || !box) return; const ok = type === 'profit';
+    p.classList.remove('closing'); box.className = 'rf-popup-box ' + (ok ? 'profit' : 'loss'); box.style.animation = 'none'; void box.offsetWidth; box.style.animation = '';
+    if ($('rfPopupTitle')) $('rfPopupTitle').textContent = title; if ($('rfPopupSub')) $('rfPopupSub').textContent = sub || '';
+    if ($('rfPopupAmount')) { $('rfPopupAmount').textContent = amount; $('rfPopupAmount').className = 'rf-popup-amount ' + (ok ? 'green' : 'red'); }
+    if ($('rfPopupAnim')) $('rfPopupAnim').textContent = ok ? '✓' : '✕';
+    const wrap = $('rfPopupParticles'); if (wrap) { wrap.innerHTML = ''; const n = ok ? 18 : 10; for (let i = 0; i < n; i++) { const z = document.createElement('span'), an = (Math.PI * 2 * i) / n + Math.random() * 0.4, di = 40 + Math.random() * 70;
+      z.style.left = '50%'; z.style.top = '42%'; z.style.setProperty('--tx', Math.cos(an) * di + 'px'); z.style.setProperty('--ty', Math.sin(an) * di + 'px'); z.style.animationDelay = (Math.random() * 0.15) + 's'; wrap.appendChild(z); } }
+    p.style.display = 'flex'; p.classList.add('show'); }
+  function popNext() { if (popBusy || !popQ.length) return; const q = popQ.shift(); popBusy = true; srvPopup(q[0], q[1], q[2], q[3]);
+    const p = $('rfPopup'); let done = false; const fin = () => { if (done) return; done = true; clearInterval(iv); setTimeout(() => { popBusy = false; popNext(); }, 400); };
+    const iv = setInterval(() => { if (!p || !p.classList.contains('show')) fin(); }, 250); }
+  function srvEndPopup(b, x) {
+    const st = x.st || {}, h0 = (x.hist || [])[0] || {}, txt = String(x.note || '') + ' | ' + String(x.msg || '');
+    const is = w => [x.note, x.msg].some(t => String(t || '').trim() === w); const why = is('Target profit reached') ? 'tp' : is('Stoploss hit') ? 'sl' : null;
+    const stopped = !x.running && !x.open;
+    const key = [why, h0.id || '', h0.t || '', (+st.sessionPL || 0).toFixed(2), st.wins | 0, st.losses | 0].join('|');
+    const prev = SEEN[b];
+    if (!stopped || !why) { if (x.running && prev !== 'run') { SEEN[b] = 'run'; seenSave(); } return; }
+    if (prev === key) return; // already shown
+    if (prev === undefined) { SEEN[b] = key; seenSave(); return; } // first time this device sees this bot: an old end is not news
+    SEEN[b] = key; seenSave();
+    const pl = +st.sessionPL || 0, wl = (st.wins | 0) + ' wins · ' + (st.losses | 0) + ' losses';
+    if (why === 'tp') popQ.push(['profit', 'Target Profit Reached', LEG[b] ? '+$' + pl.toFixed(2) : money2(pl), wl]);
+    else popQ.push(['sl', 'Stoploss Hit', LEG[b] ? '-$' + Math.abs(pl).toFixed(2) : money2(pl), wl]);
+    popNext(); }
+  const money2 = x => (x >= 0 ? '+' : '-') + '$' + Math.abs(x).toFixed(2);
   function srvRender(b) {
     if (!srvOn(b)) return; const d = SRV.data, x = d && d.bots && d.bots[b]; const tag = $(b + 'SrvTag');
     if (!x) { if (tag) tag.textContent = SRV.err ? SRV.err : 'connecting…'; return; }
+    try { srvEndPopup(b, x); } catch (_) { }
     if (x.running || x.open) srvFill(b, x.settings); else FILLED[b] = 1;
     const st = x.st || {}, pl = +st.sessionPL || 0, plEl = $(b + 'SessPL');
     if (plEl) { plEl.textContent = (pl >= 0 ? '+' : '-') + '$' + Math.abs(pl).toFixed(2); plEl.style.color = pl > 0 ? 'var(--green)' : pl < 0 ? 'var(--red)' : ''; }

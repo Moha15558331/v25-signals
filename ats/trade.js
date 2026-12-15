@@ -152,6 +152,7 @@
   fillSyms();
   const setMsg = (t, err) => { const m = $('trMsg'); m.textContent = t || ''; m.classList.toggle('err', !!err); };
   function stakeChips() { const v = TYPES[S.type].mult ? [1, 2, 5] : [0.35, 1, 2]; $('trStakeChips').innerHTML = v.map(x => `<button type="button" data-s="${x}" class="${+S.stake === x ? 'on' : ''}">$${x}</button>`).join(''); }
+  const sideName = (i, d) => { const T0 = TYPES[S.type], base = T0.sides[i][1]; return T0.digit != null && d != null && d !== '' ? base + ' ' + d : base; };
   function sync() {
     fillSyms(); const T0 = TYPES[S.type];
     view.classList.toggle('real', pillMode() === 'real');
@@ -161,7 +162,7 @@
     if (T0.units) { if (!T0.units[S.unit]) { S.unit = T0.def[1]; S.dur = T0.def[0]; } $('trUnit').innerHTML = Object.keys(T0.units).map(u => `<button type="button" data-u="${u}" class="${u === S.unit ? 'on' : ''}">${UNIT[u]}</button>`).join(''); if (document.activeElement !== $('trDur')) $('trDur').value = S.dur; }
     document.querySelectorAll('#trDigits button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.digit));
     if (T0.mult) { const ms = S.mults[S.sym] || []; if (ms.length && ms.indexOf(S.mult) < 0) S.mult = ms[0]; $('trMults').innerHTML = ms.map(x => `<button type="button" data-m="${x}" class="${x === S.mult ? 'on' : ''}">×${x}</button>`).join('') || '<span class="tr-empty">…</span>'; }
-    document.querySelectorAll('#trBuy .tr-b').forEach((b, i) => { b.querySelector('b').textContent = T0.sides[i][1]; });
+    document.querySelectorAll('#trBuy .tr-b').forEach((b, i) => { b.querySelector('b').textContent = sideName(i, S.digit); });
     renderProps(); try { paintAll(); } catch (_) { }
   }
   const clampDur = () => { const r = TYPES[S.type].units && TYPES[S.type].units[S.unit]; if (r) S.dur = Math.min(r[1], Math.max(r[0], Math.round(+S.dur || r[0]))); };
@@ -212,7 +213,7 @@
     const T0 = TYPES[S.type];
     document.querySelectorAll('#trBuy .tr-b').forEach((b, i) => {
       const p = S.props[i], sm = b.querySelector('small');
-      if (S.confirm !== i) { b.classList.remove('sure'); b.querySelector('b').textContent = T0.sides[i][1]; }
+      if (S.confirm !== i) { b.classList.remove('sure'); b.querySelector('b').textContent = sideName(i, S.digit); }
       if (!p) { sm.textContent = '—'; b.disabled = S.busy; return; }
       if (p.error) { sm.textContent = p.error.length > 28 ? 'Not available' : p.error; b.disabled = true; return; }
       b.disabled = S.busy;
@@ -228,7 +229,7 @@
   $('trBuy').addEventListener('click', async e => {
     const b = e.target.closest('.tr-b'); if (!b || b.disabled || S.busy) return; const i = +b.dataset.i, T0 = TYPES[S.type], mode = pillMode();
     if (mode === 'real' && S.confirm !== i) { // Real: one more tap to confirm
-      S.confirm = i; b.classList.add('sure'); b.querySelector('b').textContent = 'Confirm ' + T0.sides[i][1];
+      S.confirm = i; b.classList.add('sure'); b.querySelector('b').textContent = 'Confirm ' + sideName(i, S.digit);
       clearTimeout(S.cT); S.cT = setTimeout(() => { S.confirm = null; renderProps(); }, 3000); return;
     }
     S.confirm = null; clearTimeout(S.cT);
@@ -238,7 +239,7 @@
       const q = req(i), pr = (await send(q)).proposal;
       if (pillMode() !== mode) throw new Error('Account changed');
       const r = await send({ buy: pr.id, price: +pr.ask_price });
-      const c = { id: r.buy.contract_id, mode, name: T0.sides[i][1], type: S.type, sym: S.sym, symName: symSel.options[symSel.selectedIndex] ? symSel.options[symSel.selectedIndex].text : S.sym, stake: +r.buy.buy_price, pl: 0, done: false, sellable: false, t: Date.now() };
+      const c = { id: r.buy.contract_id, mode, name: sideName(i, q.barrier != null ? q.barrier : S.digit), type: S.type, sym: S.sym, symName: symSel.options[symSel.selectedIndex] ? symSel.options[symSel.selectedIndex].text : S.sym, stake: +r.buy.buy_price, pl: 0, done: false, sellable: false, t: Date.now() };
       S.open[c.id] = c; renderOpen(); setMsg(''); watch(c);
     } catch (err) { setMsg(err.message, true); }
     S.busy = false; renderProps(); refresh(true);

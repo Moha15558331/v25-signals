@@ -1,5 +1,6 @@
 /* Deriv Bots (atsbots.js v5, app 4.39.10): Reverse and Signals on the page's original bots (Rise/Fall, Even/Odd, Over/Under, Matches/Differs).
- *  Reverse: the outgoing proposal is flipped before it leaves (Even<->Odd, Rise<->Fall, Over d<->Under 9-d, Matches/Differs market digit most<->least);
+ *  Reverse: the outgoing proposal is flipped before it leaves (Even<->Odd, Rise<->Fall, Over d -> Under d+1, Under d -> Over d-1, Matches <-> Differs on the same digit);
+ *           Over/Under and Matches/Differs martingale stakes are recomputed for the contract actually bought;
  *           history rows, the status line and the Live card show the side actually bought, with a small R.
  *  One market (Rise/Fall, Even/Odd, Over/Under): the signal comes from the chosen market's own last N ticks ("Ticks to analyze"), read on the public feed
  *           with that market's pip size; the Live Signals cards show that market; Both picks the higher share, a tie waits, it never alternates.
@@ -26,12 +27,9 @@
   /** Returns the reversed frame, or null when that contract has no sensible reverse (Matches/Differs with a user or random digit). */
   function revFrame(m, stat) {
     const ct = m.contract_type, q = Object.assign({}, m);
-    if (ct === 'DIGITMATCH' || ct === 'DIGITDIFF') { // swap the market digit (most <-> least); flipping the contract would change the odds 10% <-> 90%
-      if (!stat) return null; const b = +m.barrier;
-      if (b === +stat.mostDigit && b !== +stat.leastDigit) q.barrier = String(stat.leastDigit); else if (b === +stat.leastDigit && b !== +stat.mostDigit) q.barrier = String(stat.mostDigit); else return null;
-      return q; }
+    if (ct === 'DIGITMATCH' || ct === 'DIGITDIFF') { q.contract_type = ct === 'DIGITMATCH' ? 'DIGITDIFF' : 'DIGITMATCH'; return q; } // v4.39.13: Matches <-> Differs, same digit
     if (!PAIR[ct]) return null; q.contract_type = PAIR[ct];
-    if (ct === 'DIGITOVER' || ct === 'DIGITUNDER') q.barrier = String(9 - (+m.barrier)); // Over 1 -> Under 8 (mirror digit, same odds)
+    if (ct === 'DIGITOVER' || ct === 'DIGITUNDER') q.barrier = String(ct === 'DIGITOVER' ? (+m.barrier) + 1 : (+m.barrier) - 1); // v4.39.13: Over d -> Under d+1, Under d -> Over d-1 (true opposite: same winning digits, other side)
     else if (m.barrier != null && (ct === 'HIGHER' || ct === 'LOWER' || ct === 'CALL' || ct === 'PUT')) q.barrier = flipSign(m.barrier); // Higher -0.5 -> Lower +0.5
     return q;
   }
@@ -50,6 +48,24 @@
   const segVal = (id, attr) => { const b = document.querySelector('#' + id + ' button.active'); return b ? b.dataset[attr] : null; };
   const TRK = (() => { try { return JSON.parse(localStorage.getItem(LS + 'trk') || '{}'); } catch (_) { return {}; } })(); // contract id -> {ct, b, rev}
   const trkSave = () => { const k = Object.keys(TRK); if (k.length > 200) k.slice(0, k.length - 200).forEach(x => delete TRK[x]); try { localStorage.setItem(LS + 'trk', JSON.stringify(TRK)); } catch (_) { } };
+  /* v4.39.13: Over/Under and Matches/Differs martingale depends on the contract (OU Auto table per side+digit, MD 1.1x Matches / 11x Differs).
+   *  The bot sized the stake for the side it asked for; when Reverse changes the contract, size it again for the contract actually bought. */
+  const OU_MART = { DIGITOVER: { 0: 12, 1: 5.3, 2: 3.5, 3: 2.6, 4: 2.1, 5: 1.7, 6: 1.4, 7: 1.3, 8: 1.2 }, DIGITUNDER: { 1: 1.2, 2: 1.3, 3: 1.4, 4: 1.7, 5: 2.1, 6: 2.6, 7: 3.5, 8: 5.3, 9: 12 } };
+  function consecOf(b) { const h = $(b + 'Hist'); if (!h) return 0; let n = 0;
+    for (const it of h.querySelectorAll('.rf-tx-item')) { const st = it.querySelector('.rf-tx-st'); if (!st || st.classList.contains('open')) continue; if (st.classList.contains('lost')) n++; else break; }
+    return n; }
+  function restake(bot, m, f) {
+    if (bot !== 'ou' && bot !== 'md') return;
+    const consec = consecOf(bot); if (!consec) return;
+    const base = Math.max(0.35, +($(bot + 'Stake') || {}).value || (bot === 'ou' ? 0.35 : 0.35));
+    let mult;
+    if (bot === 'md') mult = f.contract_type === 'DIGITMATCH' ? 1.1 : 11;
+    else { const mv = String(($('ouMart') || {}).value || '').trim(); mult = /^\d+(\.\d+)?$/.test(mv) ? parseFloat(mv) : ((OU_MART[f.contract_type] || {})[+f.barrier] || 2.1); }
+    let stake = base * Math.pow(mult, consec);
+    if (($(bot + 'Smart') || {}).checked) { const pl = parseFloat(String(($(bot + 'SessPL') || {}).textContent || '0').replace(/[^0-9.\-]/g, '')) || 0;
+      const sl = Math.max(0.1, +($(bot + 'SL') || {}).value || 1); const rem = sl - Math.abs(Math.min(0, pl)); if (stake > rem) stake = Math.max(base, rem); }
+    f.amount = Math.round(stake * 100) / 100;
+  }
   /** Reverse for the page's original bots. (One market is decided before this, from the chosen market's own ticks: see analyse().) */
   function legacyRewrite(m, pre) {
     const ct = m.contract_type, bot = botOfCT(ct); if (!bot) return null;
@@ -57,7 +73,7 @@
     const sym = m.underlying_symbol || m.symbol, st = scanRow(sym); let f = Object.assign({}, m), changed = false;
     if (pre && pre.contract_type !== m.contract_type) { f.contract_type = pre.contract_type; changed = true; }
     let rev = false;
-    if (cfg.rev) { const q = revFrame(f, st); if (q) { f = q; rev = true; changed = true; } }
+    if (cfg.rev) { const q = revFrame(f, st); if (q) { f = q; rev = true; changed = true; try { restake(bot, m, f); } catch (_) { } } }
     return changed || pre ? { frame: f, info: { bot, ct: f.contract_type, b: f.barrier, rev } } : null;
   }
   /* ---- One market (Rise/Fall, Even/Odd, Over/Under): the signal is the chosen market's own last N ticks ("Ticks to analyze"),
@@ -167,7 +183,7 @@
           if (/^Error: Wait — /.test(t)) n = t.slice(7); else if (a && /^(Signal BOTH|Both:)/.test(t) && t.indexOf('▸') < 0) n = t + ' ▸ ' + a.text;
           if (n !== t) ne.textContent = n; }).observe(ne, { childList: true, characterData: true, subtree: true });
       }
-      seg.insertAdjacentHTML('afterend', '<div class="rf-switch-row atsb-row"><span>Reverse <small>' + (b === 'md' ? 'market digit: most ↔ least' : b === 'ou' ? 'Over d ↔ Under 9−d' : 'opposite side') + '</small></span><label class="rf-switch"><input type="checkbox" id="' + b + 'AtsbRev"' + (c.rev ? ' checked' : '') + '><span class="rf-slider"></span></label></div>');
+      seg.insertAdjacentHTML('afterend', '<div class="rf-switch-row atsb-row"><span>Reverse <small>' + (b === 'md' ? 'Matches ↔ Differs, same digit' : b === 'ou' ? 'Over d → Under d+1' : 'opposite side') + '</small></span><label class="rf-switch"><input type="checkbox" id="' + b + 'AtsbRev"' + (c.rev ? ' checked' : '') + '><span class="rf-slider"></span></label></div>');
       const card = $(b + 'Card'); badge(card, c.rev);
       $(b + 'AtsbRev').addEventListener('change', e => { const o = legCfg(b); o.rev = e.target.checked; lset('leg.' + b, o); badge(card, o.rev); });
       new MutationObserver(fixSoon).observe(panel, { childList: true, subtree: true });

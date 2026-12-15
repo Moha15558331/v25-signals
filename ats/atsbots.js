@@ -1,4 +1,4 @@
-/* Deriv Bots (atsbots.js v4, app 4.39.9): Reverse and Signals on the page's original bots (Rise/Fall, Even/Odd, Over/Under, Matches/Differs).
+/* Deriv Bots (atsbots.js v5, app 4.39.10): Reverse and Signals on the page's original bots (Rise/Fall, Even/Odd, Over/Under, Matches/Differs).
  *  Reverse: the outgoing proposal is flipped before it leaves (Even<->Odd, Rise<->Fall, Over d<->Under 9-d, Matches/Differs market digit most<->least);
  *           history rows, the status line and the Live card show the side actually bought, with a small R.
  *  One market (Rise/Fall, Even/Odd, Over/Under): the signal comes from the chosen market's own last N ticks ("Ticks to analyze"), read on the public feed
@@ -190,7 +190,7 @@
   }
   async function psend(q) { await pubOpen(); return new Promise((res, rej) => { const id = pub.id++; pub.pend[id] = { res, rej }; pub.ws.send(JSON.stringify(Object.assign({}, q, { req_id: id }))); setTimeout(() => { if (pub.pend[id]) { delete pub.pend[id]; rej(new Error('Timeout')); } }, 15000); }); }
   function css() { if ($('atsbCss')) return; const st = document.createElement('style'); st.id = 'atsbCss';
-    st.textContent = '.atsb-rvb{position:absolute;right:12px;bottom:12px;font-size:10px;font-weight:800;line-height:16px;padding:0 5px;border-radius:5px;border:1px solid currentColor;color:var(--muted)}' +
+    st.textContent = '.atsb-rvb{position:absolute;top:12px;right:57px;font-size:9px;font-weight:800;line-height:13px;padding:3px 6px;border-radius:20px;border:1px solid currentColor;color:var(--muted);pointer-events:none}' +
       '.atsb-r{display:inline-block;margin-left:5px;font-size:10px;font-weight:800;line-height:14px;padding:0 4px;border-radius:4px;border:1px solid currentColor;color:var(--muted);vertical-align:middle}' +
       '.atsb-row small{font-size:10px;font-weight:600;color:var(--muted);margin-left:4px}' +
       '.rf-seg button[data-sigmode="one"].active{background:rgba(56,189,248,.12) !important;color:#38bdf8 !important}' +
@@ -207,8 +207,8 @@
   const srvSet = (b, on) => { const o = lget('srv', {}); o[b] = !!on; lset('srv', o); };
   const SRV = { data: null, timer: 0, busy: false, err: '' };
   async function srv(method, p, body) {
-    const u = (localStorage.getItem('ats.server.url') || '').replace(/\/+$/, ''), k = localStorage.getItem('ats.server.key') || '';
-    if (!u || !k) throw new Error('Sign in to the ATS app first');
+    const u = (localStorage.getItem('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, ''), k = localStorage.getItem('ats.server.key') || '';
+    if (!k) throw new Error('Sign in to the ATS app first');
     const r = await fetch(u + p, { method, headers: { Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
     let j = null; try { j = await r.json(); } catch (_) { }
     if (!r.ok || !j || j.ok === false) throw new Error((j && j.error) || ('Server error ' + r.status)); return j;

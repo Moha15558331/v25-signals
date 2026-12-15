@@ -262,7 +262,7 @@ if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai
 // Bot Builder in the browser (v4.38.1): same editor as the ATS Builder, runs on the Analyzer wallet account — see local-builder.js
 if (!window.__anBuilder) { const b = document.createElement('script'); b.src = './local-builder.js?v=4.38.1'; document.body.appendChild(b); }
 // Deriv Bots (v4.39.6): the ATS server's bots in the browser + Reverse and Signals (All / Off / One market) on every bot — see atsbots.js
-if (!window.__atsBots) { const t = document.createElement('script'); t.src = './atsbots.js?v=1'; document.body.appendChild(t); }
+if (!window.__atsBots) { const t = document.createElement('script'); t.src = './atsbots.js?v=2'; document.body.appendChild(t); }
 
 // MT5 chart moved to the ATS MT5 details page (mt5.js + mt5chart.js). Drop any leftover Analyzer menu item.
 (() => { const i = document.getElementById('menuMt5Chart'); if (i) i.remove(); const v = document.getElementById('viewMt5Chart'); if (v) v.remove(); })();

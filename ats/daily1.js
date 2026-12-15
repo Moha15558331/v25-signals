@@ -290,7 +290,7 @@ function ensurePage() {
   sec.innerHTML = `<div class="bot-head"><button type="button" class="back" id="d1Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Bots</span></button></div>
     <div class="d1-wrap"><section class="card d1-card" id="d1Card">
       <div class="d1-h"><span class="d1-ic">${IC}</span><div><b>ATS Bot</b><small>$1/day · V25 (1s) ×160</small></div><span class="chip" id="d1Chip">Ready</span></div>
-      <div class="d1-bar"><div class="seg" id="d1Mode"><button type="button" data-m="demo">Demo</button><button type="button" data-m="real">Real</button></div><button type="button" class="btn primary d1-run" id="d1Run">Run</button></div>
+      <div class="d1-bar"><div class="seg" id="d1Mode"><button type="button" data-m="demo">Demo</button><button type="button" data-m="real">Real</button></div><button type="button" class="d1-rv" id="d1Rv" title="Reverse: Up ↔ Down" aria-pressed="false">R</button><button type="button" class="btn primary d1-run" id="d1Run">Run</button></div>
       <p class="d1-st" id="d1St"><i></i><span></span></p>
       <div class="d1-k"><div><span>Today</span><b id="d1K1">—</b></div><div><span>Regime</span><b id="d1K2">—</b></div><div><span>Window</span><b id="d1K3">07:00–24:00</b></div></div>
       <p class="d1-z" id="d1Z"></p>
@@ -301,6 +301,7 @@ function ensurePage() {
   $('d1Back').onclick = () => A() && A().go('home');
   $('d1Mode').onclick = e => { const b = e.target.closest('button[data-m]'); if (!b || b.disabled) return; mode = b.dataset.m; sig = ''; calFilter = null; paint(); };
   $('d1Run').onclick = () => runStop(false);
+  $('d1Rv').onclick = async () => { const v = view() || {}; if (busy) return; busy = true; try { await R().act('POST', '/api/daily1/settings', { reverse: !v.reverse }); toast({ level: 'info', title: !v.reverse ? 'ATS Bot reversed' : 'Reverse off', text: !v.reverse ? 'Each trade takes the opposite side (Up ↔ Down)' : '' }); } catch (e) { toast({ level: 'error', title: e.message }); } finally { busy = false; paint(); } };
   $('d1LogBtn').onclick = () => { logOpen = !logOpen; if (window.ATSBotLog) ATSBotLog.st('daily1').logOpen = logOpen; $('d1Log').hidden = !logOpen; $('d1LogBtn').setAttribute('aria-expanded', String(logOpen)); const ch = $('d1LogChev'); if (ch) ch.classList.toggle('open', logOpen); sig = ''; if (logOpen) askHist(); paint(); };
   $('d1Log').onclick = e => {
     if (window.ATSBotLog && ATSBotLog.onClick(e, 'daily1')) { const s = ATSBotLog.st('daily1'); detailsOpen = s.detailsOpen; sig = ''; paint(); }
@@ -329,6 +330,7 @@ function paint() {
   const chip = $('d1Chip'), cs = v.state === 'trade' ? ['live', 'In trade'] : v.state === 'locked' ? ['ok', 'Locked'] : v.running ? ['live', v.state === 'analyzing' ? 'Analyzing' : 'Running'] : v.state === 'halted' ? ['bad', 'Stopped'] : ['', 'Ready'];
   chip.className = 'chip ' + cs[0]; chip.textContent = cs[1];
   document.querySelectorAll('#d1Mode button').forEach(b => { b.classList.toggle('on', b.dataset.m === mode); b.classList.toggle('real', b.dataset.m === 'real'); b.disabled = on; });
+  const rv = $('d1Rv'); if (rv) { rv.classList.toggle('on', !!v.reverse); rv.setAttribute('aria-pressed', String(!!v.reverse)); rv.disabled = busy || R().busy || !('reverse' in v); }
   const run = $('d1Run'); run.textContent = v.running ? 'Stop' : 'Run'; run.className = 'btn d1-run ' + (v.running ? 'ghost' : real ? 'real' : 'primary'); run.disabled = busy || R().busy;
   const td = v.today || {}, lk = v.lock, tr = v.trade;
   const st = $('d1St'); st.className = 'd1-st ' + (v.running || tr ? v.state : v.state === 'halted' ? 'halted' : ''); st.lastChild.textContent = statusText(v);

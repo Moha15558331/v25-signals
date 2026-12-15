@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.39.5';
+const APP_VER = '4.39.6';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -115,7 +115,9 @@ const rowBot = h => h.bot_id || (h.strategy === 'rf1h' ? 'rf1h' : 'ats');
 const isReal = st => !!(st && st.mode === 'real');
 const capOn = real => !!(real && +real.lifetime_cap > 0);
 /** One shape for every server bot from /api/status. */
-function botOf(st, id) {
+/** v4.39.6: a reversed bot says so on its card and page. */
+function botOf(st, id) { const x = botOf0(st, id); if (x && x.params && x.params.reverse === true && !/^Reversed/.test(x.contract || '')) x.contract = 'Reversed · ' + x.contract; return x; }
+function botOf0(st, id) {
   if (id === 'ats') { const v = st.classic || {}, b = st.bot, p = v.params || {};
     return { id, name: 'Rise and Fall', mono: 'RF', running: b.running, open: b.open, on: !!(b.running || b.open), state: b.state, msg: b.msg, halt: b.halt_reason, day: v.day || {}, ses: v.sessions, params: p, next: v.next,
       step: v.step || 0, recent: v.recent || [], stats: v.stats || {}, pos: v.position, signal: v.signal, skip: v.last_skip, view: v, started_at: b.started_at || v.started_at,
@@ -186,6 +188,7 @@ class FormCtl {
   fields() { return this.schema.flatMap(g => g.fields).filter(f => f.type !== 'note'); }
   rows() { return this.schema.flatMap(g => g.fields); }
   ctl(f) { const v = this.draft[f.k], id = `${this.opts.prefix || 'f'}_${f.k}`;
+    if (f.type === 'seg') { const opts = (typeof f.opts === 'function' ? f.opts(this.draft) : f.opts) || []; return `<span class="seg sm fseg" data-seg="${f.k}"><input type="hidden" id="${id}" data-k="${f.k}" value="${esc(v == null ? '' : v)}">${opts.map(o => `<button type="button" data-v="${esc(o[0])}"${String(o[0]) === String(v) ? ' class="on"' : ''}>${esc(o[1])}</button>`).join('')}</span>`; }
     if (f.type === 'b') return `<label class="switch"><input type="checkbox" id="${id}" data-k="${f.k}"${v === true || v === 1 || v === '1' || v === 'true' ? ' checked' : ''}><span></span></label>`;
     if (f.type === 'sel') { const opts = (typeof f.opts === 'function' ? f.opts(this.draft) : f.opts) || []; let html = '', last = null, open = false;
       for (const o of opts) { if (o[2] != null && o[2] !== last) { if (open) html += '</optgroup>'; html += `<optgroup label="${esc(o[2])}">`; last = o[2]; open = true; }
@@ -201,8 +204,10 @@ class FormCtl {
         inp.dataset.edited = '1'; if (!this.dirty) { this.dirty = true; } this.applyShow(); if (this.opts.onChange) this.opts.onChange(this, f.k); };
       inp.addEventListener('input', read); inp.addEventListener('change', read);
       if (inp.tagName === 'INPUT' && inp.type === 'text') inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); }); });
+    this.el.querySelectorAll('.fseg').forEach(sg => sg.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || this.disabled) return; const inp = sg.querySelector('input'); inp.value = b.dataset.v; this.syncSeg(); inp.dispatchEvent(new Event('change')); }));
     this.applyShow();
   }
+  syncSeg() { this.el.querySelectorAll('.fseg').forEach(sg => { const v = sg.querySelector('input').value; sg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }); }
   applyShow() { for (const f of this.rows()) if (f.show) { const row = this.el.querySelector(`[data-row="${f.k}"]`); const vis = !!f.show(this.draft); if (row && row.hidden === vis) row.hidden = !vis; } }
   /** New server values: update only inputs that are not focused, and nothing at all while there are unsaved edits. */
   patch(values) { this.base = Object.assign({}, values); if (this.dirty) return;
@@ -210,8 +215,8 @@ class FormCtl {
     this.el.querySelectorAll('[data-k]').forEach(inp => { if (inp === act) return; const v = this.draft[inp.dataset.k];
       if (inp.type === 'checkbox') { const c = v === true || v === 1 || v === '1' || v === 'true'; if (inp.checked !== c) inp.checked = c; }
       else { const s = v == null ? '' : String(v); if (inp.value !== s) inp.value = s; } });
-    this.applyShow(); }
-  setDisabled(d) { d = !!d; if (this.disabled === d) return; this.disabled = d; this.el.querySelectorAll('[data-k]').forEach(i => { i.disabled = d; }); }
+    this.syncSeg(); this.applyShow(); }
+  setDisabled(d) { d = !!d; if (this.disabled === d) return; this.disabled = d; this.el.querySelectorAll('[data-k], .fseg button').forEach(i => { i.disabled = d; }); }
   discard() { this.dirty = false; this.el.querySelectorAll('[data-edited]').forEach(i => delete i.dataset.edited); const act = document.activeElement; if (act && this.el.contains(act)) act.blur(); this.patch(this.base); }
   saved(values) { this.dirty = false; this.el.querySelectorAll('[data-edited]').forEach(i => delete i.dataset.edited); this.patch(values); }
   busy() { return this.dirty || (document.activeElement && this.el.contains(document.activeElement)); }
@@ -222,6 +227,14 @@ window.ATSForm = FormCtl;
 
 /* ---------- settings schemas ---------- */
 const sw = (k, label, hint, show) => ({ k, label, type: 'b', hint, show });
+/* v4.39.6: Reverse and Signals on every bot */
+const REV_HINT = { evenodd: 'Even ↔ Odd', overunder: 'Over d ↔ Under 9−d', matchdiff: 'Swaps the market digit (most ↔ least)', ats: 'Rise ↔ Fall', atsbot: 'Higher ↔ Lower, barrier flips' };
+const revSw = id => sw('reverse', 'Reverse', REV_HINT[id] || 'Opposite side');
+const SIG_OPTS = [['all', 'All'], ['off', 'Off'], ['one', 'One market']];
+const sigOf = p => !p || !p.signal ? 'off' : p.scan === 'one' ? 'one' : 'all';
+const sigVals = p => ({ sig_mode: sigOf(p), reverse: !!(p && p.reverse === true) });
+/** Signals segment → the server's signal / scan params (One market reads and trades only the Market below). */
+function sigOut(ch) { if (!('sig_mode' in ch)) return ch; const o = Object.assign({}, ch), m = o.sig_mode; delete o.sig_mode; o.signal = m !== 'off'; o.scan = m === 'one' ? 'one' : 'all'; return o; }
 const nm = (k, label, unit, hint, show) => ({ k, label, type: 'n', unit, hint, show });
 const it = (k, label, unit, hint, show) => ({ k, label, type: 'i', unit, hint, show });
 const mgOn = d => !!d.martingale, sesOn = d => !!d.ses_on;
@@ -264,7 +277,7 @@ const RF_DIRS = [['analysis', 'Our analysis'], ['topdown', 'Top-down zones']];
 const rfTd = d => stOf(d) === 'topdown' || (stOf(d) === 'current' && d.direction === 'topdown');
 const RF_SCHEMA = [
   stratGroup('ats'),
-  { title: 'Trade', fields: [nm('stake', 'Stake', '$'), { k: 'direction', label: 'Direction', type: 'sel', opts: d => RF_DIRS.concat(RF_DIRS.some(o => o[0] === d.direction) ? [] : [[d.direction, d.direction]]), show: stIs('current') },
+  { title: 'Trade', fields: [revSw('ats'), nm('stake', 'Stake', '$'), { k: 'direction', label: 'Direction', type: 'sel', opts: d => RF_DIRS.concat(RF_DIRS.some(o => o[0] === d.direction) ? [] : [[d.direction, d.direction]]), show: stIs('current') },
     { k: 'cycle', label: 'Candle', type: 'sel', opts: [['1m', '1 minute'], ['5m', '5 minutes'], ['15m', '15 minutes'], ['30m', '30 minutes'], ['1h', '1 hour']], show: d => !['analyzer', 'ticks'].includes(stOf(d)) },
     { k: 'td_setup', label: 'Setup', type: 'sel', opts: TD_SETUP_OPTS, show: rfTd },
     { k: 'td_note', label: 'Top-down zones', type: 'note', hint: 'Trades only when price is at a strong zone edge with a 1-minute confirmation; otherwise it skips. Any minute, contract runs for the candle. Backtest: 15 minutes was best, 55.7% on unseen data (break-even 53.2% at $0.35), about 4 trades a day. Not a proven edge.', show: d => rfTd(d) && (d.td_setup || 'zones') === 'zones' },
@@ -282,7 +295,8 @@ function dgSchema(id) {
   const trade = [{ k: 'symbol', label: 'Market', type: 'sel', opts: SYMBOLS }, { k: 'side', label: 'Trade type', type: 'sel', opts: side }];
   if (id === 'overunder') trade.push({ k: 'over_digit', label: 'Over digit', type: 'sel', num: true, opts: digits(0, 8) }, { k: 'under_digit', label: 'Under digit', type: 'sel', num: true, opts: digits(1, 9) });
   if (id === 'matchdiff') trade.push({ k: 'digit_src', label: 'Digit', type: 'sel', opts: [['market', 'From the market'], ['user', 'My digit'], ['random', 'Random']] }, { k: 'digit', label: 'My digit', type: 'sel', num: true, opts: digits(0, 9), show: d => d.digit_src === 'user' });
-  trade.push(sw('signal', 'Use signal', '', stIs('current')), { k: 'scan', label: 'Signal markets', type: 'sel', opts: [['all', 'All markets'], ['one', 'This market']], show: d => !!d.signal && stOf(d) === 'current' }, it('lookback', 'Ticks to analyze'), it('ticks', 'Duration', 'ticks'), nm('stake', 'Stake', '$'));
+  trade.unshift(revSw(id), { k: 'sig_mode', label: 'Signals', type: 'seg', opts: SIG_OPTS, hint: 'One market: reads and trades only the Market below', show: stIs('current') });
+  trade.push(it('lookback', 'Ticks to analyze'), it('ticks', 'Duration', 'ticks'), nm('stake', 'Stake', '$'));
   return [
     stratGroup(id),
     { title: 'Trade', fields: trade },
@@ -418,8 +432,8 @@ $('stopAll').onclick = stopAllNow; $('stopTop').onclick = stopAllNow;
 function tradeRow(h, showBot) { const t = h.type || h.contract_type, set = h.status === 'settled' || h.status === 'won' || h.status === 'lost' || (h.profit != null && h.status !== 'open');
   const b = BOT[h.bot_id] || BOT.ats; const up = t === 'CALL' || t === 'DIGITOVER' || t === 'DIGITEVEN' || t === 'DIGITMATCH' || t === 'MULTUP';
   const glyph = t === 'CALL' ? I.up : t === 'PUT' ? I.down : t === 'DIGITEVEN' ? 'E' : t === 'DIGITODD' ? 'O' : t === 'DIGITOVER' ? '&gt;' + esc(h.barrier) : t === 'DIGITUNDER' ? '&lt;' + esc(h.barrier) : t === 'DIGITMATCH' ? '=' + esc(h.barrier) : t === 'DIGITDIFF' ? '≠' + esc(h.barrier) : '·';
-  const tags = (h.mode === 'real' ? '<span class="tag real">REAL</span>' : '') + (h.step ? `<span class="tag">step ${h.step}</span>` : '') + (h.capped ? '<span class="tag">capped</span>' : '');
-  if (h.bot_id === 'atsbot') { const w = +h.profit > 0; return `<li><span class="t-ico ${!set || w ? 'u' : 'd'}">${!set ? '·' : w ? I.check : I.x}</span><div class="t-main"><b>${!set ? 'Trade open' : w ? 'Won' : 'Lost'}${h.mode === 'real' ? '<span class="tag real">REAL</span>' : ''}</b><small>${showBot ? esc(BOT.atsbot.name) + ' · ' : ''}${fmtT(h.t)} · ${money(h.stake)}</small></div><div class="amt ${set ? cls(h.profit) : 'muted'}">${set ? money(h.profit, true) : 'Open'}</div></li>`; }
+  const tags = (h.reversed ? '<span class="tag rv" title="Reversed">R</span>' : '') + (h.mode === 'real' ? '<span class="tag real">REAL</span>' : '') + (h.step ? `<span class="tag">step ${h.step}</span>` : '') + (h.capped ? '<span class="tag">capped</span>' : '');
+  if (h.bot_id === 'atsbot') { const w = +h.profit > 0; return `<li><span class="t-ico ${!set || w ? 'u' : 'd'}">${!set ? '·' : w ? I.check : I.x}</span><div class="t-main"><b>${!set ? 'Trade open' : w ? 'Won' : 'Lost'}${h.reversed ? '<span class="tag rv" title="Reversed">R</span>' : ''}${h.mode === 'real' ? '<span class="tag real">REAL</span>' : ''}</b><small>${showBot ? esc(BOT.atsbot.name) + ' · ' : ''}${fmtT(h.t)} · ${money(h.stake)}</small></div><div class="amt ${set ? cls(h.profit) : 'muted'}">${set ? money(h.profit, true) : 'Open'}</div></li>`; }
   return `<li><span class="t-ico ${up ? 'u' : 'd'}">${glyph}</span><div class="t-main"><b>${esc(sideLabel(t, h.barrier))}${tags}</b><small>${showBot ? esc(h.bot_id === 'builder' ? (h.why || 'Builder') : b.name) + ' · ' : ''}${fmtT(h.t)} · ${money(h.stake)}</small></div><div class="amt ${set ? cls(h.profit) : 'muted'}">${set ? money(h.profit, true) : 'Open'}</div></li>`; }
 
 /* ---------- bot detail ---------- */
@@ -442,18 +456,18 @@ async function botLoadMore() { if (!botHistMore || !botHistBefore || R.busy) ret
     if (add.length) { const base = botExtra.length ? botExtra : (botOf(R.st, botId).recent || []).slice(); botExtra = base.concat(add); lastBR = ''; renderBot(); }
     botHistBefore = d.next_before || 0; botHistMore = !!d.has_more; } catch (e) { botHistMore = true; } }
 $('botScroll').addEventListener('scroll', () => { const el = $('botScroll'); if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) botLoadMore(); });
-function rfFormValues(x) { const p = x.params; return Object.assign(stVals(p), p, { cycle: p.cycle === 'ticks' || p.cycle === 'custom' ? '5m' : p.cycle, ses_sl_ends_day: p.ses_sl_ends_day !== false }); }
+function rfFormValues(x) { const p = x.params; return Object.assign(stVals(p), p, { reverse: p.reverse === true }, { cycle: p.cycle === 'ticks' || p.cycle === 'custom' ? '5m' : p.cycle, ses_sl_ends_day: p.ses_sl_ends_day !== false }); }
 function mountForm(x) { const sig = x.id; if (form && formSig === sig) return;
   if (form) form.destroy(); formSig = sig; $('botSave').hidden = true;
   const schema = x.id === 'ats' ? RF_SCHEMA : dgSchema(x.id);
-  form = new FormCtl($('botForm'), schema, x.id === 'ats' ? rfFormValues(x) : Object.assign(stVals(x.params), x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false }), { prefix: 'b_' + x.id, onChange: f => { $('botSave').hidden = !f.dirty; } }); }
+  form = new FormCtl($('botForm'), schema, x.id === 'ats' ? rfFormValues(x) : Object.assign(stVals(x.params), x.params, sigVals(x.params), { ses_sl_ends_day: x.params.ses_sl_ends_day !== false }), { prefix: 'b_' + x.id, onChange: f => { $('botSave').hidden = !f.dirty; } }); }
 $('botDiscard').onclick = () => { if (!form) return; form.discard(); $('botSave').hidden = true; };
 $('botSaveBtn').onclick = async () => { if (!form || !R.st) return; const ch = form.changes();
   if (Object.values(ch).some(v => v === '' || (typeof v === 'number' && isNaN(v)))) { toast({ level: 'error', title: 'Fill in every field with a number' }); return; }
   const btn = $('botSaveBtn'); btn.disabled = true;
   try { if (botId === 'ats') { const cur = botOf(R.st, 'ats').params; await R.saveParams(Object.assign({}, cur, form.draft, { strategy: 'classic' })); }
-    else await R.saveBot(botId, ch);
-    const x = botOf(R.st, botId); form.saved(botId === 'ats' ? rfFormValues(x) : Object.assign(stVals(x.params), x.params, { ses_sl_ends_day: x.params.ses_sl_ends_day !== false })); $('botSave').hidden = true; toast({ level: 'win', title: 'Saved', text: BOT[botId].name }); }
+    else await R.saveBot(botId, sigOut(ch));
+    const x = botOf(R.st, botId); form.saved(botId === 'ats' ? rfFormValues(x) : Object.assign(stVals(x.params), x.params, sigVals(x.params), { ses_sl_ends_day: x.params.ses_sl_ends_day !== false })); $('botSave').hidden = true; toast({ level: 'win', title: 'Saved', text: BOT[botId].name }); }
   catch (e) { errToast(e); } btn.disabled = false; };
 function analysisHtml(x) {
   if (x.id === 'ats') { const s = x.signal || {}, sk = x.skip;
@@ -542,7 +556,7 @@ function renderBot() { const st = R.st; if (!st) return; const x = botOf(st, bot
   paintTradeLog($('botScroll'), x.id, list, mode);
   if (!botExtra.length && (x.recent || []).length >= 500) { botHistMore = true; botHistBefore = x.recent[x.recent.length - 1].t; }
   $('botClear').hidden = !list.length || x.on; $('botClear').disabled = R.busy;
-  mountForm(x); form.patch(x.id === 'ats' ? rfFormValues(x) : x.params); form.setDisabled(x.on);
+  mountForm(x); form.patch(x.id === 'ats' ? rfFormValues(x) : Object.assign({}, x.params, sigVals(x.params))); form.setDisabled(x.on);
   $('botFormLock').hidden = !x.on; $('botFormNote').textContent = ''; }
 
 /* ---------- ATS Bot (v4.14): compact dashboard. Never shows what it trades. Follows the account (Demo / Real), locks for the day after its target or stop. ---------- */
@@ -572,6 +586,7 @@ function abCardHtml(x, real) { const [cc, ct] = abChip(x), td = x.ab.today || {}
 const AB_SCHEMA = [
   stratGroup('atsbot'),
   { title: 'Parameters', fields: [
+    revSw('atsbot'),
     nm('stake', 'Stake', '$', 'First trade of every chain'),
     nm('payout_pct', 'Payout', '%', 'Profit per win; the recovery stake is sized from live prices'),
     nm('target', 'Daily target', '$', 'Locks for the day when today is up this much'),
@@ -589,7 +604,7 @@ const AB_SCHEMA = [
     it('per_hour', 'Max trades per hour', '', 'Then it waits', d => d.patient !== false)] },
   { title: 'Sessions', fields: [sw('ses_on', 'Sessions'), it('ses_count', 'Sessions per day', '', '', sesOn), nm('ses_tp', 'Session target', '$', '', sesOn), nm('ses_sl', 'Session stop', '$', '', sesOn), it('ses_pause', 'Pause between', 's', '', sesOn), sw('ses_sl_ends_day', 'Session stop ends the day', 'On: a session stop locks trading until 00:00. Off: wait the pause and start the next session', sesOn)] }];
 let abForm = null, abOpen = false, lastAbHero = '', lastAbRec = '';
-const abVals = p => Object.assign(stVals(p), { stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1,
+const abVals = p => Object.assign(stVals(p), { reverse: p.reverse === true, stake: p.stake, payout_pct: p.payout_pct != null ? p.payout_pct : 25, target: p.target, max_consec_losses: p.max_consec_losses, martingale: p.martingale !== false, smart_mg: p.smart_mg !== false, pause_win: p.pause_win != null ? p.pause_win : 5, pause_loss: p.pause_loss != null ? p.pause_loss : 30, patient: p.patient !== false, warmup_min: p.warmup_min != null ? p.warmup_min : 10, gap_min: p.gap_min != null ? p.gap_min : 3, per_hour: p.per_hour != null ? p.per_hour : 6, cooloff_min: p.cooloff_min != null ? p.cooloff_min : 60, max_stops: p.max_stops != null ? p.max_stops : 1,
   ses_on: !!p.ses_on, ses_count: p.ses_count != null ? p.ses_count : 20, ses_tp: p.ses_tp != null ? p.ses_tp : 1, ses_sl: p.ses_sl != null ? p.ses_sl : 2.1, ses_pause: p.ses_pause != null ? p.ses_pause : 900, day_sl: +p.day_sl > 0 && +p.day_sl < 1e6 ? +p.day_sl : +(p.ses_sl != null ? p.ses_sl : 2.1), ses_sl_ends_day: p.ses_sl_ends_day === true });
 let abRec = null; // v4.17: recovery sized by the server from live quotes (stakes, factor, worst)
 function abWorst(d) { const s = +d.stake, pct = +d.payout_pct, n = Math.round(+d.max_consec_losses), k = Math.max(1, Math.round(+d.max_stops || 1)); if (!(s > 0 && pct > 0 && n >= 1 && n <= 20)) return '';

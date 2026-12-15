@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
 
-  const VERSION = '5.11.3';
+  const VERSION = '5.11.4';
   const V25 = '1HZ25V';
   const OFF = 3 * 3600; // used only to bucket hours; never shown
   const TFS = ['1d', '4h', '1h', '15m', '5m', '1m'];
@@ -573,7 +573,8 @@
     return /^(hey|hi|hello|yo|sup|salaam|salam|what's up|whats up|how are you|how's it going|can you dance|sing(?: for me)?|tell me a joke|thanks|thank you|ok|okay|cool|lol|haha)[\s!?.]*$/i.test(q);
   }
   function symbolFromQuestion(q) {
-    const s = String(q || '');
+    let s = String(q || '');
+    s = s.replace(/volatility\s*(?:index)?\s*/ig, 'v').replace(/(\d)\s*\(?\s*1\s*(?:s|sec|seconds?)\s*\)?/ig, '$1 1s');
     const rows = [
       [/v\s*10\s*\(?\s*1s\s*\)?|1hz10v/i, '1HZ10V', 'V10 (1s)'],
       [/v\s*25\s*\(?\s*1s\s*\)?|1hz25v/i, '1HZ25V', 'V25 (1s)'],
@@ -594,12 +595,41 @@
     for (const row of rows) if (row[0].test(s)) return { symbol: row[1], name: row[2] };
     return null;
   }
-  async function packContext(kind, question) {
+  /* ---------- active market memory (v5.11.4) ----------
+   * The market named in chat stays active for the rest of the conversation and across reopens.
+   * Never falls back to the Home market picker (its default is R_10 = V10). Default: V25 (1s). */
+  const MKT_KEY = 'derivai.market', MKT_DEF = { symbol: '1HZ25V', name: 'V25 (1s)' };
+  const MK = { cur: null };
+  function mktLoad() { try { const d = JSON.parse(localStorage.getItem(MKT_KEY) || 'null'); return d && d.symbol && d.name ? d : null; } catch (e) { return null; } }
+  function mktSave(m) { try { localStorage.setItem(MKT_KEY, JSON.stringify({ symbol: m.symbol, name: m.name })); } catch (e) { } }
+  function mktFromTurns(list) { for (let i = (list || []).length - 1; i >= 0; i--) { const t = list[i]; if (t && t.role === 'user') { const n = symbolFromQuestion(t.text); if (n) return n; } } return null; }
+  function activeMarket(q, list) {
+    const named = symbolFromQuestion(q);
+    if (named) { MK.cur = named; mktSave(named); return named; }
+    if (!MK.cur) MK.cur = mktFromTurns(list) || mktLoad() || MKT_DEF;
+    return MK.cur;
+  }
+  // Server keeps only the last 10 messages: fold everything older (within the 30-message window) into the first of those 10.
+  function sendWindow(list) {
+    const rows = list.slice(-30).map(x => ({ role: x.role, text: x.text }));
+    if (rows.length <= 10) return rows;
+    const cut = rows.length - 9, old = rows.slice(0, cut);
+    const txt0 = 'Earlier in this same conversation (oldest first):\n' + old.map(x => (x.role === 'assistant' ? 'Deriv AI: ' : 'User: ') + x.text).join('\n');
+    return [{ role: 'user', text: txt0.slice(-12000) }].concat(rows.slice(cut));
+  }
+  // The server drops the context for questions it does not read as market questions, so the active market also rides in the history itself.
+  function withMarketNote(msgs) {
+    const m = MK.cur || mktLoad() || MKT_DEF, note = '[App note: the active market of this conversation is ' + m.name + ' (' + m.symbol + '). Do not ask which market.]';
+    const out = msgs.map(x => ({ role: x.role, text: x.text }));
+    if (out.length < 10) return [{ role: 'user', text: note }].concat(out);
+    out[0] = { role: out[0].role, text: note + '\n' + out[0].text };
+    return out;
+  }
+  async function packContext(kind, question, list) {
     if (isCasualAsk(kind, question)) return { casual: true };
-    const named = symbolFromQuestion(question);
-    const wantV25 = !named && (kind === 'analyze' || /v25/i.test(question || ''));
-    const sym = (named && named.symbol) || (wantV25 ? V25 : selectedSymbol());
-    const ctx = { symbol: sym, name: (named && named.name) || shortName(sym, wantV25 ? 'V25 (1s)' : selectedName()) };
+    const act = activeMarket(question, list);
+    const sym = act.symbol;
+    const ctx = { symbol: sym, name: act.name, active_market: act.name + ' (' + sym + '). This is the market of this conversation: answer about it and never ask which market. Do not mention other markets (such as V10) unless the user names them.' };
     if (sameSymbol(sym)) {
       const d = liveDigits(sym);
       if (d) {
@@ -663,24 +693,17 @@
   }
 
   async function answer(kind, symbol) {
-    const sym = symbol || (kind === 'analyze' ? V25 : selectedSymbol());
+    const sym = symbol || (MK.cur || mktLoad() || MKT_DEF).symbol;
     const name = shortName(sym, kind === 'analyze' ? 'V25 (1s)' : selectedName());
 
     if (kind === 'help') return helpText();
 
-    if (kind === 'digits') {
-      const d = liveDigits(selectedSymbol());
-      if (!d) return 'Digit stats are still loading on Home. Open Home once, then ask again.';
-      return (shortName(selectedSymbol()) + '\n' + (digitsLine(d) || 'No digit counts yet.')).trim();
-    }
-    if (kind === 'rf') {
-      const d = liveDigits(selectedSymbol());
-      if (!d || (!d.rise && !d.fall)) return 'Rise/Fall stats are still loading on Home.';
-      return shortName(selectedSymbol()) + '\n' + rfLine(d);
-    }
-    if (kind === 'price') {
-      const d = liveDigits(selectedSymbol());
-      return selectedName() + ' is at ' + ((d && d.price) || txt('price') || '—') + '.';
+    if (kind === 'digits' || kind === 'rf' || kind === 'price') {
+      const d = sameSymbol(sym) ? liveDigits(sym) : null;
+      if (kind === 'price') return name + ' is at ' + ((d && d.price) || '—') + '.';
+      if (!d) return 'Live digit stats are only on Home for the market picked there. Ask me to analyse ' + name + ' instead.';
+      if (kind === 'rf') return !d.rise && !d.fall ? 'Rise/Fall stats are still loading on Home.' : name + '\n' + rfLine(d);
+      return (name + '\n' + (digitsLine(d) || 'No digit counts yet.')).trim();
     }
     if (kind === 'signals') {
       const over = txt('ouMostOverName'), under = txt('ouMostUnderName');
@@ -961,7 +984,7 @@
     /* Chat threads (v4.37.6): several saved conversations on the phone. "New" starts a fresh one and keeps the previous; "Chats" lists them. */
     const CHAT_KEY = 'ats.ai.chat.v1';
     const THREADS_KEY = 'ats.ai.threads.v1';
-    const MAX_THREADS = 20, MAX_MSGS = 24;
+    const MAX_THREADS = 20, MAX_MSGS = 30;
     const GREETING = 'Hey. Market, zones, your bots — or just talk.';
     let store = { v: 1, u: '', active: '', threads: [] };
     function chatWho() {
@@ -1060,6 +1083,7 @@
       store.active = id;
       turns.length = 0;
       cleanTurns(th.turns).forEach(x => turns.push(x));
+      MK.cur = mktFromTurns(turns) || mktLoad() || MKT_DEF; mktSave(MK.cur);
       writeStore();
       closeChats();
       paintTurns();
@@ -1184,12 +1208,12 @@
       try {
         let a = null, fresh = null;
         try {
-          const ctx = await packContext(k, q);
-          const llm = await atsPostAi(turns.concat([{ role: 'user', text: q }]), ctx);
+          const ctx = await packContext(k, q, turns);
+          const llm = await atsPostAi(withMarketNote(sendWindow(turns.concat([{ role: 'user', text: q }]))), ctx);
           if (llm && llm.text) a = llm.text;
           if (llm && Array.isArray(llm.alerts)) fresh = llm.alerts;
         } catch (e) { }
-        if (!a) a = await answer(k);
+        if (!a) a = await answer(k, (MK.cur || mktLoad() || MKT_DEF).symbol);
         pending.classList.remove('pending');
         pending.innerHTML = '';
         setThinking(false);

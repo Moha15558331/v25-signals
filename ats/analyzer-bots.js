@@ -66,7 +66,7 @@
     const b = B.sig === 'dir' ? best(lb, x => x.m.fallPct) : best(lb, x => x.m.er);
     return a && b ? { a, b } : null;
   }
-  function pickSignal(bot, side, scans) {
+  function pickSignal(bot, side, scans, tieWait) {
     const B = BOTS[bot], [A, Bs] = [B.sides[0][0], B.sides[1][0]];
     const t = topSignals(bot, scans); if (!t) return null;
     if (B.sig === 'dir') {
@@ -77,11 +77,17 @@
     }
     const outSide = B.out, inSide = outSide === A ? Bs : A;
     const inScore = (1 - t.a.m.er) * 100, outScore = t.b.m.er * 100;
+    if (tieWait && side === 'both' && inScore === outScore) return null; // One market: a tie waits
     let s = side; if (side === 'both') s = inScore >= outScore ? inSide : outSide;
     const x = s === inSide ? t.a : t.b;
     // Touch goes with the move; No Touch sits on the opposite side of it.
     return { side: s, sym: x.sym, name: x.name, pct: s === inSide ? inScore : outScore, scan: x, dir: x.m.dir };
   }
+
+  /** v4.39.11: the Live Signals cards in One market: the chosen market's own numbers (same figures the All-markets cards use). x = that market's scan row or undefined. */
+  function oneCards(bot, x, name) { const dir = BOTS[bot].sig === 'dir', nm = (x && x.name) || name;
+    if (!x || !x.m) return { name: nm, a: '—', b: '—' };
+    return { name: nm, a: (dir ? x.m.risePct : x.m.er * 100).toFixed(1) + '%', b: (dir ? x.m.fallPct : x.m.er * 100).toFixed(1) + '%' }; }
 
   /** Default target payout % (profit ÷ stake) per side for Auto barrier. */
   const TARGET = { hl: { higher: 25, lower: 25 }, tn: { touch: 100, notouch: 40 }, ei: { in: 80, out: 90 }, sg: { in: 40, out: 70 } };
@@ -194,7 +200,7 @@
     constructor(bot, io, settings) { this.bot = bot; this.io = io; this.s = settings; this.st = newState(); this.running = false; this.hist = []; this.alt = 0; }
     plan(scans) {
       const s = this.s, B = BOTS[this.bot]; let p = null;
-      if (s.sigMode === 'one') p = pickSignal(this.bot, s.side, scans.filter(z => z.sym === s.market)); // v8: signals of the chosen market only
+      if (s.sigMode === 'one') p = pickSignal(this.bot, s.side, scans.filter(z => z.sym === s.market), true); // v8: signals of the chosen market only (a tie waits)
       else if (s.withSignal) p = pickSignal(this.bot, s.side, scans);
       else { const x = scans.find(z => z.sym === s.market); if (!x || !x.m) return null;
         const side = s.side === 'both' ? B.sides[(this.alt++) % 2][0] : s.side;
@@ -315,7 +321,7 @@
       .filter(x => B.sides.some(([k]) => x.ok[k]));
   }
 
-  const CORE = { revPlan, BOTS, TARGET, fartherPaysLess, barrierStr, searchBarrier, analyzeTicks, supports, parseDur, topSignals, pickSignal, barrierFor, proposalReq, ratioOf, newState, nextStake, applyResult, checkStop, mart0, Runner, Scanner, withSupport };
+  const CORE = { oneCards, revPlan, BOTS, TARGET, fartherPaysLess, barrierStr, searchBarrier, analyzeTicks, supports, parseDur, topSignals, pickSignal, barrierFor, proposalReq, ratioOf, newState, nextStake, applyResult, checkStop, mart0, Runner, Scanner, withSupport };
   if (typeof module !== 'undefined' && module.exports) module.exports = CORE;
   root.ADBCore = CORE;
   if (typeof document === 'undefined') return;
@@ -442,7 +448,9 @@
     const s = settingsOf(id); scanTicks = s.ticks;
     const list = withSupport(id, await scanner.scan(s.ticks), s.dur, s.unit);
     const t = topSignals(id, list);
-    if (t) { const dir = BOTS[id].sig === 'dir';
+    if (s.sigMode === 'one') { const c = oneCards(id, list.find(z => z.sym === s.market), (SYMS().find(z => z.value === s.market) || {}).name || s.market); // v4.39.11: the chosen market only
+      $(id + 'SigAName').textContent = c.name; $(id + 'SigBName').textContent = c.name; $(id + 'SigAPct').textContent = c.a; $(id + 'SigBPct').textContent = c.b; }
+    else if (t) { const dir = BOTS[id].sig === 'dir';
       $(id + 'SigAName').textContent = t.a.name; $(id + 'SigBName').textContent = t.b.name;
       $(id + 'SigAPct').textContent = (dir ? t.a.m.risePct : t.a.m.er * 100).toFixed(1) + '%';
       $(id + 'SigBPct').textContent = (dir ? t.b.m.fallPct : t.b.m.er * 100).toFixed(1) + '%'; }

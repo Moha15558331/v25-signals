@@ -154,3 +154,27 @@ test('Runner manual barrier uses the typed points', async () => {
   const r = new C.Runner('hl', io, { side: 'lower', withSignal: false, market: '1HZ25V', stake: 0.35, tp: 0.1, sl: 5, mart: 0, steps: 2, dur: 5, unit: 't', autoBarrier: false, barrier: 62.5 });
   await r.run(); assert.equal(quotes.length, 1); assert.equal(quotes[0].barrier, '+62.50');
 });
+
+test('One market (v4.39.11): the Runner plans from the chosen market only, a tie waits, Reverse still flips after', async () => {
+  const io = { send: async () => ({}), sleep: async () => {}, log: () => {}, scan: async () => [] };
+  const A = mk('A', M(80, 20, .1)), B = mk('B', M(40, 60, .1, -1));
+  const plan = (bot, s, scans) => new C.Runner(bot, io, Object.assign({ side: 'both', sigMode: 'one', withSignal: true, reverse: false, market: 'B' }, s)).plan(scans);
+  const p = plan('hl', {}, [A, B]); assert.equal(p.sym, 'B'); assert.equal(p.side, 'lower'); assert.equal(p.pct, 60); // A has the bigger Rise but is not the chosen market
+  assert.equal(plan('hl', { market: 'A' }, [A, B]).side, 'higher');
+  assert.equal(plan('hl', { market: 'Z' }, [A, B]), null, 'chosen market has no scan: waits');
+  assert.equal(plan('as', { market: 'T' }, [mk('T', M(50, 50, .1))]), null, 'tie waits');
+  const r = plan('hl', { reverse: true }, [A, B]); assert.equal(r.side, 'higher'); assert.equal(r.reversed, true); assert.equal(r.sym, 'B');
+  // range bots: Both compares the chosen market's own ranging vs trending score; an exact tie waits in One market only
+  const R = mk('R', M(50, 50, .5)); assert.equal(plan('sg', { market: 'R' }, [R]), null);
+  assert.equal(plan('sg', { market: 'R', sigMode: 'all' }, [R]).side, 'in', 'All markets unchanged on a tie');
+  assert.equal(plan('ei', { market: 'R', side: 'out' }, [R]).side, 'out');
+  assert.equal(plan('tn', { market: 'T', side: 'both' }, [mk('T', M(70, 30, .9, -1)), mk('R', M(50, 50, .01))]).sym, 'T');
+  // Off and All markets are untouched
+  assert.equal(plan('hl', { sigMode: 'all', withSignal: true }, [A, B]).sym, 'A');
+});
+test('One market cards: the chosen market with its own up / down percentages', () => {
+  const x = { sym: 'V', name: 'Volatility 25 (1s)', m: M(62.5, 37.5, .2) };
+  assert.deepEqual(C.oneCards('hl', x, 'V'), { name: 'Volatility 25 (1s)', a: '62.5%', b: '37.5%' });
+  assert.deepEqual(C.oneCards('ei', x, 'V'), { name: 'Volatility 25 (1s)', a: '20.0%', b: '20.0%' });
+  assert.deepEqual(C.oneCards('as', undefined, 'Vol X'), { name: 'Vol X', a: '—', b: '—' });
+});

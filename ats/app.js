@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.39.3';
+const APP_VER = '4.39.4';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -127,10 +127,10 @@ function botOf(st, id) {
   const v = (st.bots || {})[id]; if (!v) return null; const p = v.effective || v.params || {};
   if (id === 'atsbot') { const ab = v.ab || { run: {}, today: {} };
     return { id, name: BOT.atsbot.name, mono: 'AB', running: v.running, open: v.open, on: v.on, state: v.state, msg: v.msg, halt: v.halt_reason, day: v.day || {}, ses: v.sessions, params: p, next: v.next, step: v.step || 0,
-      recent: v.recent || [], stats: v.stats || {}, pos: v.position, view: v, ab, outcome: ab.outcome || 'idle', started_at: v.started_at || (ab.run && ab.run.started_at), market: p.ses_on ? `${+p.ses_count || 0} sessions · target ${money(+p.target || 0)}` : `target ${money(+p.target || 0)}`, contract: 'Auto trading' }; }
+      recent: v.recent || [], stats: v.stats || {}, pos: v.position, view: v, ab, demo_only: v.demo_only, outcome: ab.outcome || 'idle', started_at: v.started_at || (ab.run && ab.run.started_at), market: p.ses_on ? `${+p.ses_count || 0} sessions · target ${money(+p.target || 0)}` : `target ${money(+p.target || 0)}`, contract: 'Auto trading' }; }
   const contract = id === 'evenodd' ? (p.side === 'both' ? 'Even or Odd' : p.side === 'even' ? 'Even' : 'Odd') : id === 'overunder' ? (p.side === 'both' ? `Over ${p.over_digit} or Under ${p.under_digit}` : p.side === 'over' ? `Over ${p.over_digit}` : `Under ${p.under_digit}`) : (p.side === 'match' ? 'Matches' : 'Differs') + (p.digit_src === 'user' ? ' ' + p.digit : p.digit_src === 'random' ? ' · random digit' : ' · market digit');
   return { id, name: v.name, mono: BOT[id].mono, running: v.running, open: v.open, on: v.on, state: v.state, msg: v.msg, halt: v.halt_reason, day: v.day || {}, ses: v.sessions, params: p, next: v.next, step: v.step || 0,
-    recent: v.recent || [], stats: v.stats || {}, pos: v.position, analysis: v.analysis, view: v, mgFactor: v.mg_factor, ratio: v.payout_ratio, started_at: v.started_at,
+    recent: v.recent || [], stats: v.stats || {}, pos: v.position, demo_only: v.demo_only, analysis: v.analysis, view: v, mgFactor: v.mg_factor, ratio: v.payout_ratio, started_at: v.started_at,
     market: `${symShort(p.symbol)} · ${p.ticks} tick${+p.ticks === 1 ? '' : 's'}`, contract };
 }
 const allBots = st => BOTS.map(b => botOf(st, b.id)).filter(Boolean);
@@ -350,7 +350,7 @@ function dayBar(pnl, stop, lock) { stop = Math.max(0.01, +stop || 1); lock = Mat
 function sesDots(ss, ds) { if (!ss || !ss.on || !ss.count) return ''; const log = ss.log || [];
   return `<div class="sdots" title="Sessions">${Array.from({ length: ss.count }, (_, i) => { const lg = log[i]; const c = lg ? (lg.pnl > 0 ? 'w' : 'l') : i + 1 === ss.current && ds === 'trading' ? 'c' : ''; return `<i class="${c}"></i>`; }).join('')}<span>${Math.min(ss.done, ss.count)}/${ss.count}</span></div>`; }
 function botLine(x) { if (!x.on) return x.halt ? 'Halted: ' + noZone(x.halt) : x.state === 'halted' ? noZone(x.msg || 'Halted') : 'Ready'; if (x.pos) return `${sideLabel(x.pos.type, x.pos.barrier) || (x.pos.dir === 'up' ? 'Rise' : 'Fall')} open · ${money(x.pos.stake)}`; return noZone(x.msg || 'Watching'); }
-function cardHtml(x, real) { if (x.id === 'atsbot') return abCardHtml(x, real); if (x.id === 'daily1') return window.ATSDaily1 ? window.ATSDaily1.cardHtml(x, real) : ''; const [cc, ct] = stateChip(x); const d = x.day || {}; const demoOnly = real && x.id !== 'ats';
+function cardHtml(x, real) { if (x.id === 'atsbot') return abCardHtml(x, real); if (x.id === 'daily1') return window.ATSDaily1 ? window.ATSDaily1.cardHtml(x, real) : ''; const [cc, ct] = stateChip(x); const d = x.day || {}; const demoOnly = real && x.id !== 'ats' && x.demo_only !== false; /* v4.39.4: digit bots unlocked on Real for the admin (server says demo_only:false) */
   const wr = d.trades ? Math.round((d.wins || 0) / d.trades * 100) + '%' : '—';
   return `<article class="bcard${x.on ? ' on' : ''}" data-bot="${x.id}">
     <header class="bc-h"><span class="mono">${x.mono}</span><div class="bc-t"><b>${esc(x.name)}</b><small>${esc(x.contract)} · ${esc(x.market)}</small></div><span class="chip ${cc}">${ct}</span></header>
@@ -399,6 +399,7 @@ async function startStop(id) { const st = R.st; if (!st) return; const x = botOf
   if (id === 'daily1') { if (window.ATSDaily1) return window.ATSDaily1.startStop(); return; }
   if (x.on) { try { await R.stop(id); toast({ level: 'info', title: x.name + ' stopping', text: x.open ? 'Waiting for the open trade to settle' : '' }); } catch (e) { errToast(e); } return; }
   if (id === 'ats' && isReal(st)) { if (!(await ask({ title: 'Start on real money?', text: 'Rise and Fall will trade your real balance.', real: true, ok: 'Start' }))) return; }
+  if (['evenodd', 'overunder', 'matchdiff'].includes(id) && isReal(st)) { const p = x.params; if (!(await ask({ title: 'Start ' + x.name + ' on real money?', text: 'It trades your real balance: ' + money(p.stake) + ' stake' + (p.martingale !== false ? ', martingale ×' + p.mg_factor + ' after a loss' : '') + '. No daily stop, target lock or loss-streak limit on Real.', real: true, ok: 'Start on Real' }))) return; }
   if (id === 'atsbot' && isReal(st)) { const p = x.params; if (!(await ask({ title: 'Start Higher/Lower on real money?', text: p.ses_on ? `It trades your real balance: ${money(p.stake)} stake, ${p.ses_count} sessions of +${money(p.ses_tp)} / −${money(p.ses_sl)}, daily lock +${money(p.day_tp || p.target)} / stop −${money(p.day_sl)}.` : `It trades your real balance: ${money(p.stake)} stake, ×${p.mg_factor} after a loss, stops for the day at +${money(p.target)} or when the daily loss cap is reached.`, real: true, ok: 'Start on Real' }))) return; }
   try { await R.start(id); } catch (e) { errToast(e); } }
 /** Everything running: Deriv bots that are on plus the MT5 EA when it is allowed to trade. */
@@ -524,7 +525,7 @@ function retitleLog(btnId, subId, mode, rows) {
 }
 function renderBot() { const st = R.st; if (!st) return; const x = botOf(st, botId); if (!x) { go('home'); return; }
   if (lastShownBot !== botId) { lastShownBot = botId; lastLive = lastAn = lastBR = ''; botExtra = []; botHistMore = false; botHistBefore = 0; botClearArm = 0; }
-  const real = isReal(st), demoOnly = real && x.id !== 'ats';
+  const real = isReal(st), demoOnly = real && x.id !== 'ats' && x.demo_only !== false;
   $('botMono').textContent = x.mono; $('botName').textContent = x.name; $('botSub').textContent = `${x.contract} · ${x.market}`;
   const [cc, ct] = stateChip(x); $('botChip').className = 'chip ' + cc; $('botChip').textContent = ct;
   const g = $('botGo'); g.className = 'btn ' + (x.on ? 'ghost' : real && !demoOnly ? 'real' : 'primary'); g.innerHTML = x.on ? (x.running ? I.stop + 'Stop' : 'Stopping…') : I.play + 'Start'; g.disabled = R.busy || (x.open && !x.running) || demoOnly;

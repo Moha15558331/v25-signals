@@ -251,7 +251,7 @@
         }
       }
       const ask = +q.prop.ask_price;
-      this.io.log({ type: 'open', side: p.side, sym: p.sym, name: p.name, stake, ratio: q.ratio, target: q.target, tries: q.tries, off: q.bar.off, barrier: q.bar.barrier, barrier2: q.bar.barrier2, ct: BOTS[this.bot].ct[p.side] });
+      this.io.log({ type: 'open', side: p.side, reversed: !!p.reversed, sym: p.sym, name: p.name, stake, ratio: q.ratio, target: q.target, tries: q.tries, off: q.bar.off, barrier: q.bar.barrier, barrier2: q.bar.barrier2, ct: BOTS[this.bot].ct[p.side] });
       const b = await this.io.send({ buy: q.prop.id, price: ask });
       const id = b.buy.contract_id, row = { id, reversed: !!p.reversed, side: p.side, sym: p.sym, stake: ask, ratio: q.ratio, target: q.target, off: q.bar.off, barrier: q.bar.barrier, barrier2: q.bar.barrier2, ct: BOTS[this.bot].ct[p.side], t: Date.now(), status: 'Open' };
       this.open = row; this.io.log({ type: 'bought', row });
@@ -434,6 +434,8 @@
       : '<div class="rf-tx-empty">No trades yet</div>';
   }
   const note = (id, t) => { const e = $(id + 'Note'); if (e) e.textContent = t; };
+  /* v4.39.8: a small R on the live line and note when the trade actually bought is the reversed side */
+  const rTag = (id, on, keys) => { if (!on) return; keys.forEach(k => { const e = $(id + k); if (e && !e.querySelector('.atsb-r')) e.insertAdjacentHTML('beforeend', '<span class="atsb-r" title="Reversed">R</span>'); }); };
   const live = (id, s, d, c) => { const a = $(id + 'LiveStatus'), b = $(id + 'LiveDetail'); if (a) { a.textContent = s; a.className = 'rf-live-status' + (c ? ' ' + c : ''); } if (b) b.textContent = d || ''; };
 
   async function scanFor(id) {
@@ -485,14 +487,14 @@
   }
   function onEvent(id, ev) {
     if (ev.type === 'wait') { live(id, 'Idle', 'Waiting for signal'); return; }
-    if (ev.type === 'open') { live(id, 'Attempting', 'Placing ' + sideLabel(id, ev.side).toUpperCase(), 'attempt');
+    if (ev.type === 'open') { live(id, 'Attempting', 'Placing ' + sideLabel(id, ev.side).toUpperCase(), 'attempt'); rTag(id, ev.reversed, ['LiveDetail']);
       if (ev.off != null && $(id + 'BarAuto') && $(id + 'BarAuto').checked) { UI[id].lastAuto = { off: ev.off }; $(id + 'Barrier').value = '±' + ev.off; const h = $(id + 'BarHint'); if (h) h.textContent = (ev.ratio * 100).toFixed(1) + '% · ' + String(ev.name || ev.sym).replace('Volatility', 'Vol'); }
       return; }
     if (ev.type === 'skip') { note(id, ev.text + ' · trying the next market'); return; }
     if (ev.type === 'bought') { const t = ev.row; live(id, sideLabel(id, t.side).toUpperCase() + ' open', 'Stake $' + t.stake.toFixed(2), 'open');
-      note(id, 'Open ' + sideLabel(id, t.side) + ' · ' + t.sym + ' · $' + t.stake.toFixed(2)); render(id); return; }
+      note(id, 'Open ' + sideLabel(id, t.side) + ' · ' + t.sym + ' · $' + t.stake.toFixed(2)); rTag(id, t.reversed, ['LiveStatus', 'Note']); render(id); return; }
     if (ev.type === 'settled') { const t = ev.row, st = ev.st; render(id); refreshBalance();
-      live(id, 'Closed', (t.pl >= 0 ? '+' : '') + t.pl.toFixed(2) + ' · ' + sideLabel(id, t.side), 'closed');
+      live(id, 'Closed', (t.pl >= 0 ? '+' : '') + t.pl.toFixed(2) + ' · ' + sideLabel(id, t.side), 'closed'); rTag(id, t.reversed, ['LiveDetail']);
       note(id, (t.pl >= 0 ? 'Won +' : 'Lost ') + '$' + Math.abs(t.pl).toFixed(2) + ' · P/L $' + st.sessionPL.toFixed(2)); return; }
     if (ev.type === 'stop') { const st = ev.st || UI[id].runner.st, wl = st.wins + ' wins · ' + st.losses + ' losses';
       if (ev.why === 'tp') { note(id, 'Target profit reached'); popup('profit', 'Target Profit Reached', money(st.sessionPL), wl); }

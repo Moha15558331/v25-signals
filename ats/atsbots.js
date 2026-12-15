@@ -1,6 +1,6 @@
-/* Deriv Bots (atsbots.js v2, app 4.39.7): Reverse and Signals on the page's original bots (Rise/Fall, Even/Odd, Over/Under, Matches/Differs).
+/* Deriv Bots (atsbots.js v3, app 4.39.8): Reverse and Signals on the page's original bots (Rise/Fall, Even/Odd, Over/Under, Matches/Differs).
  *  Reverse: the outgoing proposal is flipped before it leaves (Even<->Odd, Rise<->Fall, Over d<->Under 9-d, Matches/Differs market digit most<->least);
- *           history rows show the real side and a small R.
+ *           history rows, the status line and the Live card show the side actually bought, with a small R.
  *  One market (Rise/Fall, Even/Odd, Over/Under): the signal comes from the chosen market's own last N ticks ("Ticks to analyze"), read on the public feed
  *           with that market's pip size; the Live Signals cards show that market; Both picks the higher share, a tie waits, it never alternates.
  * Loaded from shell.js (index.html is not edited). */
@@ -103,18 +103,18 @@
         if (m && m.proposal && (m.contract_type === 'CALL' || m.contract_type === 'PUT') && oneMode('rf') && segVal('rfSideSeg', 'side') === 'both') {
           const self = this, fin = a => {
             if (!a || a.nodata || !a.lead) return fakeErr(self, m, 'Wait — ' + (a && !a.nodata ? a.text + ': no clear lead on ' + a.name : 'no ticks yet for ' + nameOf(m.underlying_symbol)));
-            const r = legacyRewrite(m, { contract_type: a.lead > 0 ? 'CALL' : 'PUT' }); if (m.req_id != null) pend[m.req_id] = r.info; send0.call(self, JSON.stringify(r.frame)); };
+            const r = legacyRewrite(m, { contract_type: a.lead > 0 ? 'CALL' : 'PUT' }); if (m.req_id != null) pend[m.req_id] = r.info; setCur('rf', r.info); send0.call(self, JSON.stringify(r.frame)); };
           analyse('rf').then(fin, () => fakeErr(self, m, 'Wait — no ticks yet for ' + nameOf(m.underlying_symbol)));
           return;
         }
-        if (m && m.proposal && m.contract_type) { const r = legacyRewrite(m); if (r) { data = JSON.stringify(r.frame); if (m.req_id != null) pend[m.req_id] = r.info; } }
+        if (m && m.proposal && m.contract_type) { const r = legacyRewrite(m); if (r) { data = JSON.stringify(r.frame); if (m.req_id != null) pend[m.req_id] = r.info; } const bb = botOfCT(m.contract_type); if (bb) setCur(bb, r ? r.info : null); }
         else if (m && m.buy && props[m.buy]) { if (m.req_id != null) buys[m.req_id] = props[m.buy]; }
       } catch (_) { }
       return send0.call(this, data);
     };
     w.addEventListener('message', e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; }
       if (m.msg_type === 'proposal' && m.proposal && pend[m.req_id]) { props[m.proposal.id] = pend[m.req_id]; delete pend[m.req_id]; }
-      else if (m.msg_type === 'buy' && m.buy) { const i = buys[m.req_id] || (m.echo_req && props[m.echo_req.buy]); if (i) { TRK[m.buy.contract_id] = i; trkSave(); setTimeout(fixRows, 50); } delete buys[m.req_id]; } });
+      else if (m.msg_type === 'buy' && m.buy) { const i = buys[m.req_id] || (m.echo_req && props[m.echo_req.buy]); if (i) { TRK[m.buy.contract_id] = i; trkSave(); setTimeout(fixRows, 50); CUR[i.bot] = i; fixLive(i.bot); } delete buys[m.req_id]; } });
   }
   if (NWS && !NWS.__atsb) {
     const W = function (url, proto) { const w = proto === undefined ? new NWS(url) : new NWS(url, proto); try { if (fromPage()) hook(w); } catch (_) { } return w; };
@@ -130,6 +130,17 @@
         ty.textContent = ctLabel(i.ct, i.b); ty.classList.toggle('rise', i.ct === 'CALL'); ty.classList.toggle('fall', i.ct === 'PUT');
         if (i.rev) ty.insertAdjacentHTML('afterend', '<span class="atsb-r" title="Reversed">R</span>'); }); });
   }
+  /* v4.39.8: the bot's own status line and Live card were written with the side it asked for (before Reverse / One market).
+   *  CUR[b] = what was really sent for the bot's current (or last) trade; the trade texts are rewritten to that side, with a small R. */
+  const CUR = {};
+  const SIDE_RE = { rf: /\b(RISE|FALL|CALL|PUT)\b/i, eo: /\b(EVEN|ODD)\b/i, ou: /\b(OVER|UNDER) \d\b/i, md: /\b(MATCH|MATCHES|DIFFER|DIFFERS|DIFF) \d\b/i };
+  const TRADE_TXT = /^(Open |Placing |[+-]?\$?\d+(\.\d+)? · )|\bopen$/i;
+  function setCur(b, info) { CUR[b] = info && (info.rev || info.ct) ? info : null; fixLive(b); }
+  function fixEl(b, el) { const i = CUR[b]; if (!el) return; const t = el.textContent; if (el.dataset.atsbOut === t || !i) return;
+    const plain = t.replace(/R$/, ''); if (!TRADE_TXT.test(plain.trim()) || !SIDE_RE[b].test(plain)) return;
+    const lab = ctLabel(i.ct, i.b), n = plain.replace(SIDE_RE[b], m => (m === m.toLowerCase() ? lab.toLowerCase() : lab));
+    el.textContent = n; if (i.rev) el.insertAdjacentHTML('beforeend', '<span class="atsb-r" title="Reversed">R</span>'); el.dataset.atsbOut = el.textContent; }
+  function fixLive(b) { ['Note', 'LiveStatus', 'LiveDetail'].forEach(k => fixEl(b, $(b + k))); }
   let fixT = 0; const fixSoon = () => { clearTimeout(fixT); fixT = setTimeout(fixRows, 60); };
 
   setInterval(() => ['rf', 'eo', 'ou'].forEach(b => { const p = $(b + 'Panel'), st = $(b + 'Start'); if (oneMode(b) && ((p && p.classList.contains('open')) || (st && st.disabled))) refresh(b); }), 1000);
@@ -158,6 +169,7 @@
       const card = $(b + 'Card'); badge(card, c.rev);
       $(b + 'AtsbRev').addEventListener('change', e => { const o = legCfg(b); o.rev = e.target.checked; lset('leg.' + b, o); badge(card, o.rev); });
       new MutationObserver(fixSoon).observe(panel, { childList: true, subtree: true });
+      ['Note', 'LiveStatus', 'LiveDetail'].forEach(k => { const el = $(b + k); if (el) new MutationObserver(() => fixEl(b, el)).observe(el, { childList: true, characterData: true, subtree: true }); });
     });
     fixRows();
   }
@@ -182,6 +194,6 @@
       '.rf-seg button[data-sigmode="one"].active{background:rgba(56,189,248,.12) !important;color:#38bdf8 !important}';
     document.head.appendChild(st); }
   function boot() { css(); try { initLegacy(); } catch (e) { console.warn('atsbots', e); } }
-  root.ATSBots = { revFrame, legacyRewrite, ctLabel, analyse, badge, TRK };
+  root.ATSBots = { revFrame, legacyRewrite, ctLabel, analyse, badge, TRK, CUR };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })(typeof window !== 'undefined' ? window : globalThis);

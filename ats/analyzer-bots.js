@@ -183,18 +183,24 @@
     if (s.steps > 0 && st.consec >= s.steps) return 'steps';
     return null;
   }
+  /** v8 Reverse: the other side of the same bot on the same market (Higher ↔ Lower flips the barrier sign through barrierStr;
+   *  Touch ↔ No Touch, Ends In ↔ Out, Stays In ↔ Goes Out, Asian Up ↔ Down, Reset Call ↔ Put). */
+  function revPlan(bot, p) { if (!p) return p; const B = BOTS[bot], other = B.sides[0][0] === p.side ? B.sides[1][0] : B.sides[0][0];
+    if (p.scan && p.scan.ok && p.scan.ok[other] === false) return null; return Object.assign({}, p, { side: other, reversed: true }); }
   const mart0 = x => { const v = String(x == null ? '' : x).trim(); return /^auto$/i.test(v) || v === '' ? 0 : Math.max(1, +v || 0); };
 
   /* Runner: one bot session. io = { send(req) → Promise<msg>, scan() → Promise<scans>, log(ev), sleep(ms) } */
   class Runner {
     constructor(bot, io, settings) { this.bot = bot; this.io = io; this.s = settings; this.st = newState(); this.running = false; this.hist = []; this.alt = 0; }
     plan(scans) {
-      const s = this.s, B = BOTS[this.bot];
-      if (s.withSignal) return pickSignal(this.bot, s.side, scans);
-      const x = scans.find(z => z.sym === s.market); if (!x || !x.m) return null;
-      const side = s.side === 'both' ? B.sides[(this.alt++) % 2][0] : s.side;
-      if (x.ok && x.ok[side] === false) return null;
-      return { side, sym: x.sym, name: x.name, scan: x, dir: x.m.dir };
+      const s = this.s, B = BOTS[this.bot]; let p = null;
+      if (s.sigMode === 'one') p = pickSignal(this.bot, s.side, scans.filter(z => z.sym === s.market)); // v8: signals of the chosen market only
+      else if (s.withSignal) p = pickSignal(this.bot, s.side, scans);
+      else { const x = scans.find(z => z.sym === s.market); if (!x || !x.m) return null;
+        const side = s.side === 'both' ? B.sides[(this.alt++) % 2][0] : s.side;
+        if (x.ok && x.ok[side] === false) return null;
+        p = { side, sym: x.sym, name: x.name, scan: x, dir: x.m.dir }; }
+      return s.reverse ? revPlan(this.bot, p) : p;
     }
     /** Quote one trade. Auto barrier: search (or reuse the ≤60 s cached offset) so the payout at THIS stake
      *  matches the target. Manual: the typed offset. Returns null when Auto can't reach the target here. */
@@ -247,7 +253,7 @@
       const ask = +q.prop.ask_price;
       this.io.log({ type: 'open', side: p.side, sym: p.sym, name: p.name, stake, ratio: q.ratio, target: q.target, tries: q.tries, off: q.bar.off, barrier: q.bar.barrier, barrier2: q.bar.barrier2, ct: BOTS[this.bot].ct[p.side] });
       const b = await this.io.send({ buy: q.prop.id, price: ask });
-      const id = b.buy.contract_id, row = { id, side: p.side, sym: p.sym, stake: ask, ratio: q.ratio, target: q.target, off: q.bar.off, barrier: q.bar.barrier, barrier2: q.bar.barrier2, ct: BOTS[this.bot].ct[p.side], t: Date.now(), status: 'Open' };
+      const id = b.buy.contract_id, row = { id, reversed: !!p.reversed, side: p.side, sym: p.sym, stake: ask, ratio: q.ratio, target: q.target, off: q.bar.off, barrier: q.bar.barrier, barrier2: q.bar.barrier2, ct: BOTS[this.bot].ct[p.side], t: Date.now(), status: 'Open' };
       this.open = row; this.io.log({ type: 'bought', row });
       const c = await this.waitSettle(id);
       let pl = Number(c.profit); if (isNaN(pl)) pl = Number(c.sell_price || 0) - ask;
@@ -309,7 +315,7 @@
       .filter(x => B.sides.some(([k]) => x.ok[k]));
   }
 
-  const CORE = { BOTS, TARGET, fartherPaysLess, barrierStr, searchBarrier, analyzeTicks, supports, parseDur, topSignals, pickSignal, barrierFor, proposalReq, ratioOf, newState, nextStake, applyResult, checkStop, mart0, Runner, Scanner, withSupport };
+  const CORE = { revPlan, BOTS, TARGET, fartherPaysLess, barrierStr, searchBarrier, analyzeTicks, supports, parseDur, topSignals, pickSignal, barrierFor, proposalReq, ratioOf, newState, nextStake, applyResult, checkStop, mart0, Runner, Scanner, withSupport };
   if (typeof module !== 'undefined' && module.exports) module.exports = CORE;
   root.ADBCore = CORE;
   if (typeof document === 'undefined') return;
@@ -374,7 +380,7 @@
         <div class="rf-sig-card fall"><div class="rf-sig-label">${L[1]}</div><div class="rf-sig-market" id="${id}SigBName">Scanning…</div><div class="rf-sig-pct" id="${id}SigBPct">—</div></div></div>
       <h3>Market</h3><div class="rf-field" style="margin-bottom:14px"><select id="${id}Market"></select></div>
       <h3>Trade Type</h3><div class="rf-seg adb-seg" style="margin-bottom:14px" id="${id}SideSeg"><button type="button" data-v="${a[0]}">${a[1]}</button><button type="button" data-v="${b[0]}">${b[1]}</button><button type="button" class="active" data-v="both">Both</button></div>
-      <h3>Signal Mode</h3><div class="rf-seg adb-seg adb-sig" style="margin-bottom:14px" id="${id}SigSeg"><button type="button" class="active" data-v="with">With Signal</button><button type="button" data-v="without">Without Signal</button></div>
+      <h3>Signal Mode</h3><div class="rf-seg adb-seg adb-sig" style="margin-bottom:14px" id="${id}SigSeg"><button type="button" class="active" data-v="with">All markets</button><button type="button" data-v="without">Off</button><button type="button" data-v="one">One market</button></div>
       <div class="rf-field" style="margin-bottom:14px"><label>Ticks to Analyze</label><input type="number" id="${id}Ticks" value="100" min="20" max="1000"></div>
       <h3>Trade Parameters</h3>
       <div class="rf-row"><div class="rf-field"><label>Stake</label><input type="number" id="${id}Stake" value="0.35" min="0.35" step="0.01"></div>
@@ -385,6 +391,7 @@
         <div class="rf-field"><label>Duration</label><div class="rf-dur"><input type="number" id="${id}Dur" value="${B.dur[0]}" min="1"><select id="${id}DurUnit">${units}</select></div></div>
         ${B.barrier ? `<div class="rf-field"><label class="adb-lab">Barrier<span class="adb-auto"><input type="checkbox" id="${id}BarAuto" checked aria-label="Auto barrier"><span>Auto</span></span></label><input type="text" id="${id}Barrier" value="" placeholder="Auto" inputmode="decimal" disabled><div class="adb-hint" id="${id}BarHint">Set before each trade</div></div>
         <div class="rf-field" id="${id}TgtField"><label>Target payout %</label><div class="rf-dur adb-tgt"><input type="number" id="${id}TgtA" value="${(TARGET[id] || {})[a[0]] || ''}" min="1" step="1" aria-label="${a[1]} target %"><input type="number" id="${id}TgtB" value="${(TARGET[id] || {})[b[0]] || ''}" min="1" step="1" aria-label="${b[1]} target %"></div><div class="adb-hint">${a[1]} · ${b[1]}</div></div>` : ''}</div>
+      <div class="rf-switch-row"><span>Reverse <small class="adb-hint" style="display:inline">opposite side</small></span><label class="rf-switch"><input type="checkbox" id="${id}Rev"><span class="rf-slider"></span></label></div>
       <div class="rf-switch-row"><span>Martingale</span><label class="rf-switch"><input type="checkbox" id="${id}MgOn" checked><span class="rf-slider"></span></label></div>
       <div class="rf-switch-row"><span>Smart Martingale</span><label class="rf-switch"><input type="checkbox" id="${id}Smart" checked><span class="rf-slider"></span></label></div>
       <div class="rf-btns"><button type="button" class="rf-btn start" id="${id}Start">Start</button><button type="button" class="rf-btn stop" id="${id}Stop" disabled>Stop</button><button type="button" class="rf-btn reset" id="${id}Reset">Reset</button></div>
@@ -406,7 +413,8 @@
     const bar = v('Barrier') ? String(v('Barrier').value).replace(/[±+\-\s]/g, '').trim() : '';
     const autoBarrier = !!(v('BarAuto') && v('BarAuto').checked), targets = {};
     if (v('TgtA')) { targets[B.sides[0][0]] = Math.max(1, +v('TgtA').value || TARGET[id][B.sides[0][0]]); targets[B.sides[1][0]] = Math.max(1, +v('TgtB').value || TARGET[id][B.sides[1][0]]); }
-    return { side: seg('SideSeg') || 'both', withSignal: seg('SigSeg') !== 'without', market: v('Market').value,
+    const sg = seg('SigSeg') || 'with';
+    return { side: seg('SideSeg') || 'both', sigMode: sg === 'one' ? 'one' : sg === 'without' ? 'off' : 'all', withSignal: sg !== 'without', reverse: !!(v('Rev') && v('Rev').checked), market: v('Market').value,
       stake: Math.max(0.35, +v('Stake').value || 0.35), tp: Math.max(0.1, +v('TP').value || 1), sl: Math.max(0.1, +v('SL').value || 2),
       mgOn: !v('MgOn') || v('MgOn').checked, mart: mart0(v('Mart').value), steps: (() => { const s = +v('Steps').value; return s === 0 ? 0 : Math.max(1, s || 2); })(),
       smart: !v('Smart') || v('Smart').checked, dur, unit, autoBarrier, targets, barrier: autoBarrier || /^auto$/i.test(bar) || bar === '' ? 0 : Math.abs(+bar) || 0, ticks: Math.max(20, Math.min(1000, +v('Ticks').value || 100)) };
@@ -420,7 +428,7 @@
     const rows = (r && r.open ? [r.open] : []).concat(hist);
     $(id + 'Hist').innerHTML = rows.length ? rows.map(t => { const open = t.status === 'Open', pl = t.pl;
       const cls = /higher|up|call|touch$|^in$/.test(t.side) && t.side !== 'notouch' ? 'rise' : 'fall';
-      return `<div class="rf-tx-item"><div><div class="rf-tx-main"><span class="rf-tx-type ${cls}">${sideLabel(id, t.side).toUpperCase()}</span><span class="rf-tx-ref">${String(t.id).slice(-8)}</span></div>
+      return `<div class="rf-tx-item"><div><div class="rf-tx-main"><span class="rf-tx-type ${cls}">${sideLabel(id, t.side).toUpperCase()}</span>${t.reversed ? '<span class="adb-rv" title="Reversed" style="margin-left:5px;padding:0 4px;border:1px solid currentColor;border-radius:4px;font-size:10px;font-weight:700;opacity:.8">R</span>' : ''}<span class="rf-tx-ref">${String(t.id).slice(-8)}</span></div>
         <div class="rf-tx-meta">${t.sym}${t.barrier ? ' · ' + (t.barrier2 ? '±' + t.barrier.slice(1) : t.barrier) : ''} · $${Number(t.stake).toFixed(2)}${t.ratio ? ' · ' + (t.ratio * 100).toFixed(1) + '%' : ''}</div></div>
         <div class="rf-tx-right"><div class="rf-tx-pl ${pl == null ? '' : pl >= 0 ? 'pos' : 'neg'}">${pl == null ? '—' : (pl >= 0 ? '+' : '') + pl.toFixed(2)}</div><div class="rf-tx-st ${open ? 'open' : pl >= 0 ? 'won' : 'lost'}">${t.status}</div></div></div>`; }).join('')
       : '<div class="rf-tx-empty">No trades yet</div>';
@@ -472,7 +480,7 @@
     const s = settingsOf(id), prev = u.runner;
     const io = { send: tsend, sleep: ms => new Promise(r => setTimeout(r, ms)), scan: () => scanFor(id), log: ev => onEvent(id, ev) };
     const r = new Runner(id, io, s); if (prev && !u.fresh) { r.st = prev.st; r.hist = prev.hist; } u.fresh = false; u.runner = r;
-    setRunning(id, true); note(id, 'Bot running · ' + (s.withSignal ? 'with signal' : 'without signal')); scanLoop();
+    setRunning(id, true); note(id, 'Bot running · ' + (s.sigMode === 'one' ? 'signals of ' + s.market + ' only' : s.withSignal ? 'all-market signals' : 'no signal') + (s.reverse ? ' · reversed' : '')); scanLoop();
     r.run().then(() => setRunning(id, false));
   }
   function onEvent(id, ev) {
@@ -521,6 +529,10 @@
         if (open) { scanFor(id).catch(() => { }); setTimeout(() => p.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); } });
       if ($(id + 'BarAuto')) { $(id + 'BarAuto').addEventListener('change', () => { syncAuto(id); scanFor(id).catch(() => { }); }); syncAuto(id); }
       $(id + 'Start').onclick = () => start(id); $(id + 'Stop').onclick = () => stop(id); $(id + 'Reset').onclick = () => reset(id);
+      // v8: Reverse, Signals and the chosen market are remembered per bot
+      const KEY = 'adb.v8.' + id, keep = () => { try { const s = settingsOf(id); localStorage.setItem(KEY, JSON.stringify({ sig: (($(id + 'SigSeg').querySelector('button.active') || {}).dataset || {}).v || 'with', rev: s.reverse, market: s.market })); } catch (_) { } if (root.ATSBots) root.ATSBots.badge(card, $(id + 'Rev').checked); };
+      try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o) { const b = $(id + 'SigSeg').querySelector('button[data-v="' + o.sig + '"]'); if (b) $(id + 'SigSeg').querySelectorAll('button').forEach(z => z.classList.toggle('active', z === b)); $(id + 'Rev').checked = !!o.rev; if (o.market && Array.from(mk.options).some(z => z.value === o.market)) mk.value = o.market; } } catch (_) { }
+      $(id + 'Rev').addEventListener('change', keep); mk.addEventListener('change', keep); $(id + 'SigSeg').addEventListener('click', () => setTimeout(keep, 0)); setTimeout(keep, 0);
     });
     // the four original cards: opening one closes ours
     ['rfCard', 'eoCard', 'ouCard', 'mdCard'].forEach(c => { const el = $(c); if (el) el.addEventListener('click', () => IDS.forEach(id => { const p = $(id + 'Panel'); if (p) p.classList.remove('open'); const b = $(id + 'BotBadge'); if (b) b.textContent = 'Open'; }), true); });

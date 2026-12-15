@@ -67,7 +67,7 @@
   const view = document.createElement('div'); view.className = 'view'; view.id = 'viewTrade'; view.hidden = true;
   view.innerHTML = `
     <div class="page-head"><button type="button" class="menu-btn" id="menuBtnTrade" aria-label="Open menu">☰</button><h1 class="page-title"><span>Deriv</span> Trade</h1></div>
-    <div class="tr-card tr-chart"><div class="tr-cw"><canvas id="trChart"></canvas></div></div>
+    <div class="tr-card tr-chart"><div class="tr-tb"><div class="tr-tf" id="trTf"><button type="button" data-g="0">Tick</button><button type="button" data-g="60">1m</button><button type="button" data-g="300">5m</button><button type="button" data-g="900">15m</button><button type="button" data-g="3600">1h</button></div><button type="button" class="tr-ema" id="trEma" aria-label="EMA 20 and 50">EMA</button></div><div class="tr-cw"><canvas id="trChart"></canvas></div></div>
     <div class="tr-card">
       <div class="tr-mkt"><select id="trSym" aria-label="Market"></select><div class="tr-spot"><b id="trSpot">—</b></div></div>
       <div class="tr-types" id="trTypes">${Object.keys(TYPES).map(k => `<button type="button" data-t="${k}">${TYPES[k].name}</button>`).join('')}</div>
@@ -87,7 +87,7 @@
   const st = document.createElement('style');
   st.textContent = `
 #viewTrade .page-title{color:var(--text)!important}
-#viewTrade .tr-card.tr-chart{padding:0;overflow:hidden}.tr-cw{height:176px;position:relative}.tr-cw canvas{width:100%;height:100%;display:block;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#viewTrade .tr-card.tr-chart{padding:0;overflow:hidden}.tr-tb{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px 0}.tr-tf{display:flex;gap:3px}.tr-tf button,.tr-ema{height:21px;min-width:0;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font:700 10.5px inherit;font-family:inherit;cursor:pointer}.tr-tf button.on,.tr-ema.on{border-color:var(--green);color:var(--green);background:var(--green-bg)}.tr-ema[hidden]{display:none}.tr-cw{height:176px;position:relative}.tr-cw canvas{width:100%;height:100%;display:block;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tr-an{background:var(--bg3);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:-2px 0 10px}
 .tr-anh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .tr-n{display:flex;gap:4px}.tr-n button{height:22px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text2);font:700 11px inherit;font-family:inherit}.tr-n button.on{border-color:var(--green);color:var(--green);background:var(--green-bg)}
@@ -285,22 +285,72 @@
   S.n = +localStorage.getItem('an.trade.n') || 50;
   function tickOpen() {
     if (!S.visible || !S.sym) return; if (TK.ws && TK.sym === S.sym && TK.ws.readyState <= 1) return;
-    const my = ++TK.gen; TK.sym = S.sym; TK.q = []; paintAll();
+    const my = ++TK.gen; TK.sym = S.sym; TK.q = []; CD.c = []; CD.sub = null; paintAll();
     if (TK.ws) try { TK.ws.onclose = null; TK.ws.close(); } catch (e) { }
     const w = TK.ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
-    w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.sym, style: 'ticks', count: 200, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.sym, subscribe: 1, req_id: 2 })); };
+    w.onopen = () => { w.send(JSON.stringify({ ticks_history: S.sym, style: 'ticks', count: 200, end: 'latest', req_id: 1 })); w.send(JSON.stringify({ ticks: S.sym, subscribe: 1, req_id: 2 })); CD.sub = null; candleReq(); };
     w.onmessage = e => { if (my !== TK.gen) return; let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      if (candleMsg(m)) return;
       if (m.pip_size != null) TK.pip = +m.pip_size;
       if (m.history && m.history.prices) { TK.q = m.history.prices.map((p, i) => ({ t: +m.history.times[i], q: +p })); paintAll(); }
       else if (m.tick) { if (m.tick.pip_size != null) TK.pip = +m.tick.pip_size; const t = +m.tick.epoch; if (!TK.q.length || t > TK.q[TK.q.length - 1].t) { TK.q.push({ t, q: +m.tick.quote }); if (TK.q.length > 400) TK.q.shift(); paintAll(); } } };
     w.onclose = () => { if (my === TK.gen) { TK.ws = null; setTimeout(() => { if (my === TK.gen && S.visible) tickOpen(); }, 3000); } };
+  }
+
+  /* ---------- candles (v5.13.0): same public socket, ticks_history style:candles + subscribe, follows the picked market ---------- */
+  const CD = { g: +localStorage.getItem('an.trade.tf'), c: [], req: 0, sub: null, ema: localStorage.getItem('an.trade.ema') === '1', vc: 0, rid: 100 };
+  if (![0, 60, 300, 900, 3600].includes(CD.g) || localStorage.getItem('an.trade.tf') == null) CD.g = 60;
+  const emaSeries = (c, n) => { const o = new Array(c.length).fill(null); if (c.length < n) return o; const k = 2 / (n + 1); let e = 0; for (let i = 0; i < n; i++) e += c[i].c; e /= n; o[n - 1] = e; for (let i = n; i < c.length; i++) { e = c[i].c * k + e * (1 - k); o[i] = e; } return o; };
+  function candleReq() {
+    const w = TK.ws; if (!w || w.readyState !== 1 || !S.sym) return;
+    if (CD.sub) { try { w.send(JSON.stringify({ forget: CD.sub })); } catch (e) { } CD.sub = null; }
+    CD.c = []; CD.req = 0; if (!CD.g) { paintAll(); return; }
+    CD.req = ++CD.rid; CD.sym = S.sym;
+    w.send(JSON.stringify({ ticks_history: S.sym, style: 'candles', granularity: CD.g, count: 120, end: 'latest', subscribe: 1, req_id: CD.req })); paintAll();
+  }
+  function candleMsg(m) {
+    if (m.msg_type === 'candles' || m.ohlc) {
+      const id = (m.subscription && m.subscription.id) || (m.ohlc && m.ohlc.id);
+      if (m.req_id !== CD.req) { if (id && id !== CD.sub && m.msg_type === 'candles' && TK.ws) try { TK.ws.send(JSON.stringify({ forget: id })); } catch (e) { } return true; }
+      if (m.msg_type === 'candles' && m.candles) { if (id) CD.sub = id; if (m.pip_size != null) TK.pip = +m.pip_size; CD.c = m.candles.map(k => ({ t: +k.epoch, o: +k.open, h: +k.high, l: +k.low, c: +k.close })); paintAll(); }
+      else if (m.ohlc) { const k = m.ohlc; if (id) CD.sub = id; if (+k.granularity !== CD.g) return true; if (k.pip_size != null) TK.pip = +k.pip_size; const o = { t: +k.open_time, o: +k.open, h: +k.high, l: +k.low, c: +k.close }, l = CD.c[CD.c.length - 1];
+        if (l && l.t === o.t) CD.c[CD.c.length - 1] = o; else if (!l || o.t > l.t) { CD.c.push(o); if (CD.c.length > 300) CD.c.shift(); } paintAll(); }
+      return true;
+    }
+    return false;
+  }
+  const syncTb = () => { document.querySelectorAll('#trTf button').forEach(b => b.classList.toggle('on', +b.dataset.g === CD.g)); const e = $('trEma'); e.hidden = !CD.g; e.classList.toggle('on', CD.ema); };
+  $('trTf').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; CD.g = +b.dataset.g; localStorage.setItem('an.trade.tf', CD.g); CD.vc = 0; syncTb(); candleReq(); });
+  $('trEma').addEventListener('click', () => { CD.ema = !CD.ema; localStorage.setItem('an.trade.ema', CD.ema ? '1' : '0'); syncTb(); paintAll(); });
+  syncTb();
+  function paintCandles(x, w, h, P) {
+    const vis = Math.max(15, Math.min(120, CD.vc || 60)), all = CD.c, a0 = Math.max(0, all.length - vis), cs = all.slice(a0); x.font = '600 10px system-ui, sans-serif';
+    if (cs.length < 2) { x.fillStyle = P.axis; x.fillText('Loading candles…', 10, 20); return; }
+    const last = cs[cs.length - 1], TF = '700 10.5px system-ui, sans-serif'; let lo = Infinity, hi = -Infinity; for (const k of cs) { lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); }
+    x.font = TF; const tw = Math.ceil(Math.max(x.measureText(hi.toFixed(TK.pip)).width, x.measureText(lo.toFixed(TK.pip)).width, x.measureText(last.c.toFixed(TK.pip)).width)) + 14;
+    const gut = tw + 12, pad = { l: 8, r: gut, t: 10, b: 10 }, pw = w - pad.l - pad.r - 4, ph = h - pad.t - pad.b, sl = pw / cs.length;
+    const sp = (hi - lo) || Math.abs(hi) * 1e-5 || 1; lo -= sp * 0.08; hi += sp * 0.08;
+    const X = i => pad.l + (i + 0.5) * sl, Y = v => pad.t + (hi - v) / (hi - lo) * ph, gx = w - gut + 6, bw = Math.max(1, Math.min(14, Math.round(sl * 0.68)));
+    x.strokeStyle = P.grid; x.lineWidth = 1; x.fillStyle = P.axis; x.font = '600 10px system-ui, sans-serif';
+    for (let q = 0; q <= 2; q++) { const v = lo + (hi - lo) * (0.2 + q * 0.3), y = Math.round(Y(v)) + 0.5; x.beginPath(); x.moveTo(pad.l, y); x.lineTo(w - gut, y); x.stroke(); if (Math.abs(y - Y(last.c)) > 16) x.fillText(v.toFixed(TK.pip), gx + 7, y + 3.5); }
+    x.save(); x.beginPath(); x.rect(0, 0, w - gut, h); x.clip();
+    cs.forEach((k, i) => { const up = k.c >= k.o, cx = Math.round(X(i)) + 0.5, yo = Y(k.o), yc = Y(k.c); x.strokeStyle = x.fillStyle = up ? P.up : P.dn; x.lineWidth = 1;
+      x.beginPath(); x.moveTo(cx, Y(k.h)); x.lineTo(cx, Y(k.l)); x.stroke(); x.fillRect(Math.round(cx - bw / 2), Math.min(yo, yc), bw, Math.max(1, Math.abs(yc - yo))); });
+    if (CD.ema) [[20, P.e1], [50, P.e2]].forEach(([n, col]) => { const e = emaSeries(all, n).slice(a0); x.beginPath(); let st = false; e.forEach((v, i) => { if (v == null) return; st ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v)); st = true; }); x.strokeStyle = col; x.lineWidth = 1.2; x.lineJoin = 'round'; x.stroke(); });
+    const ly = Y(last.c), up = last.c >= last.o;
+    x.strokeStyle = up ? P.up : P.dn; x.globalAlpha = .7; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(X(cs.length - 1), Math.round(ly) + 0.5); x.lineTo(w - gut, Math.round(ly) + 0.5); x.stroke(); x.setLineDash([]); x.globalAlpha = 1; x.restore();
+    const ty = Math.max(4, Math.min(h - 22, ly - 9));
+    x.fillStyle = up ? P.up : P.dn; x.beginPath(); x.roundRect ? x.roundRect(gx, ty, tw, 18, 5) : x.rect(gx, ty, tw, 18); x.fill();
+    x.fillStyle = P.cand; x.font = TF; x.fillText(last.c.toFixed(TK.pip), gx + 7, ty + 13);
+    $('trSpot').textContent = last.c.toFixed(TK.pip);
   }
   const digit = q => { const s = Number(q).toFixed(TK.pip); return +s.charAt(s.length - 1); };
   let pr = 0; function paintAll() { if (pr) return; pr = requestAnimationFrame(() => { pr = 0; if (!S.visible) return; paintChart(); renderAn(); }); }
   function paintChart() {
     const cv = $('trChart'), wr = cv.parentNode, dpr = window.devicePixelRatio || 1, w = wr.clientWidth, h = wr.clientHeight; if (!w || !h) return;
     cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    const L = document.body.classList.contains('theme-light'), P = L ? { grid: '#e2e8f0', axis: '#64748b', line: '#0f172a', up: '#0f9f6e', dn: '#e11d48', tag: '#0f172a', tagT: '#fff', fill: '15,23,42' } : { grid: '#1e2a3d', axis: '#6b7c93', line: '#f4f7fb', up: '#2ee59d', dn: '#ff5c6c', tag: '#f4f7fb', tagT: '#0b1220', fill: '244,247,251' };
+    const L = document.body.classList.contains('theme-light'), P = L ? { grid: '#e2e8f0', axis: '#64748b', line: '#0f172a', up: '#0f9f6e', dn: '#e11d48', tag: '#0f172a', tagT: '#fff', fill: '15,23,42', cand: '#fff', e1: '#0284c7', e2: '#7c3aed' } : { grid: '#1e2a3d', axis: '#6b7c93', line: '#f4f7fb', up: '#2ee59d', dn: '#ff5c6c', tag: '#f4f7fb', tagT: '#0b1220', fill: '244,247,251', cand: '#04140d', e1: '#38bdf8', e2: '#a78bfa' };
+    if (CD.g) return paintCandles(x, w, h, P);
     const pts = TK.q.slice(-(TK.vt || Math.max(S.n, 50))); x.font = '600 10px system-ui, sans-serif';
     if (pts.length < 2) { x.fillStyle = P.axis; x.fillText('Waiting for ticks…', 10, 20); return; }
     // fixed right gutter sized to the widest price text, so the live tag never clips; 12% headroom top and bottom
@@ -355,16 +405,16 @@
   $('trN').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.n = +b.dataset.n; localStorage.setItem('an.trade.n', S.n); paintAll(); });
   { // mini chart: pinch (plot or price axis) = fewer/more ticks; double-tap = reset
     const cv = $('trChart'), dd = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); let pz = null, lt = 0;
-    cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { pz = { d: dd(e.touches), vt: TK.vt || Math.max(S.n, 50) }; e.preventDefault(); } }, { passive: false });
-    cv.addEventListener('touchmove', e => { if (pz && e.touches.length === 2) { e.preventDefault(); TK.vt = Math.round(Math.max(15, Math.min(400, pz.vt * pz.d / dd(e.touches)))); paintAll(); } }, { passive: false });
-    cv.addEventListener('touchend', e => { if (pz) { if (!e.touches.length) pz = null; return; } if (e.changedTouches.length === 1 && !e.touches.length) { const n = Date.now(); if (n - lt < 320) { TK.vt = 0; paintAll(); lt = 0; } else lt = n; } });
-    cv.addEventListener('dblclick', () => { TK.vt = 0; paintAll(); });
+    cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { pz = { d: dd(e.touches), vt: CD.g ? (CD.vc || 60) : (TK.vt || Math.max(S.n, 50)) }; e.preventDefault(); } }, { passive: false });
+    cv.addEventListener('touchmove', e => { if (pz && e.touches.length === 2) { e.preventDefault(); const v = Math.round(pz.vt * pz.d / dd(e.touches)); if (CD.g) CD.vc = Math.max(15, Math.min(120, v)); else TK.vt = Math.max(15, Math.min(400, v)); paintAll(); } }, { passive: false });
+    cv.addEventListener('touchend', e => { if (pz) { if (!e.touches.length) pz = null; return; } if (e.changedTouches.length === 1 && !e.touches.length) { const n = Date.now(); if (n - lt < 320) { TK.vt = 0; CD.vc = 0; paintAll(); lt = 0; } else lt = n; } });
+    cv.addEventListener('dblclick', () => { TK.vt = 0; CD.vc = 0; paintAll(); });
     ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => cv.parentNode.addEventListener(n, e => e.preventDefault(), { passive: false }));
   }
   window.addEventListener('resize', paintAll);
   new MutationObserver(paintAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   renderHist(); sync();
-  const VER = '5.12.2', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
+  const VER = '5.13.0', vn = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (+x || 0), 0);
   const setV = () => { try { const m = document.querySelector('meta[name=app-version]'); if (m && vn(VER) > vn(m.content)) m.content = VER; } catch (e) { } }; // only ever raise it
   setV(); [1500, 5000, 10000, 15000].forEach(t => setTimeout(setV, t));
   try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }

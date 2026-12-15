@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.39.4';
+const APP_VER = '4.39.5';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -78,6 +78,9 @@ const cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : '';
 const noZone = s => String(s || '').replace(/midnight Bahrain/gi, '00:00').replace(/\bat midnight\b/gi, 'at 00:00').replace(/\buntil midnight\b/gi, 'until 00:00').replace(/\bBahrain\b/gi, '').replace(/\s+-\s+resets at/gi, ' · resets at').replace(/\s{2,}/g, ' ').replace(/\s+·/g, ' ·').trim();
 const fmtT = (ep, withDay) => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: 'Asia/Bahrain', hour: '2-digit', minute: '2-digit', second: withDay ? undefined : '2-digit', hour12: false }, withDay ? { day: 'numeric', month: 'short' } : {})).format(new Date(ep * 1000));
 const hm = ep => fmtT(ep).slice(0, 5);
+/** v4.39.5: a signal older than 2 minutes is not live: say so with its date instead of showing an old time as if it were now. */
+const sigStale = ep => !ep || Date.now() / 1000 - ep > 120;
+const sigAge = ep => !ep ? '' : sigStale(ep) ? 'Not live · ' + fmtT(ep, true) + ' ' + hm(ep) : hm(ep);
 /** e.g. 'Running since Wed 25 Nov, 09:29' — no time-zone name. */
 function sinceLine(ep) { if (!(+ep > 0)) return ''; const p = {};
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(ep * 1000)).forEach(x => { p[x.type] = x.value; });
@@ -355,7 +358,7 @@ function cardHtml(x, real) { if (x.id === 'atsbot') return abCardHtml(x, real); 
   return `<article class="bcard${x.on ? ' on' : ''}" data-bot="${x.id}">
     <header class="bc-h"><span class="mono">${x.mono}</span><div class="bc-t"><b>${esc(x.name)}</b><small>${esc(x.contract)} · ${esc(x.market)}</small></div><span class="chip ${cc}">${ct}</span></header>
     <div class="bc-m"><div><span class="eyebrow">Today</span><b class="${cls(d.pnl)}">${money(d.pnl || 0, true)}</b></div><div><span class="eyebrow">Trades</span><b>${d.trades || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${wr}</b></div><div><span class="eyebrow">Stake</span><b>${x.next && x.next.stake ? money(x.next.stake) : money(x.params.stake)}</b></div></div>
-    ${dayBar(d.pnl, d.stop != null ? d.stop : x.params.day_sl, d.lock != null ? d.lock : x.params.day_tp)}
+    ${d.nolimit ? '<p class="muted small nolim">No daily limits on Real</p>' : dayBar(d.pnl, d.stop != null ? d.stop : x.params.day_sl, d.lock != null ? d.lock : x.params.day_tp)}
     <div class="bc-s"><span>${esc(botLine(x))}</span>${sesDots(x.ses, d.state)}</div>
     <footer class="bc-f"><button type="button" class="btn ${x.on ? 'ghost' : real && !demoOnly ? 'real' : 'primary'} sm" data-act="go"${R.busy || (x.open && !x.running) || demoOnly ? ' disabled' : ''}>${x.on ? (x.running ? I.stop + 'Stop' : 'Stopping…') : I.play + 'Start'}</button><button type="button" class="btn ghost sm" data-act="open">Details${I.chev}</button></footer>
   </article>`; }
@@ -454,7 +457,7 @@ $('botSaveBtn').onclick = async () => { if (!form || !R.st) return; const ch = f
   catch (e) { errToast(e); } btn.disabled = false; };
 function analysisHtml(x) {
   if (x.id === 'ats') { const s = x.signal || {}, sk = x.skip;
-    return `<section class="card"><div class="card-h"><h3>Signal</h3><span class="muted">${s.at ? hm(s.at) : ''}</span></div>
+    return `<section class="card"><div class="card-h"><h3>Signal</h3><span class="muted">${sigAge(s.at)}</span></div>
       <div class="sig"><span class="sig-dir ${s.dir === 'up' ? 'up' : s.dir === 'down' ? 'dn' : ''}">${s.dir === 'up' ? I.up + 'Rise' : s.dir === 'down' ? I.down + 'Fall' : 'Neutral'}</span><b>${s.conf != null ? s.conf + '%' : '—'}</b><small>${s.note ? esc(s.note) : `${esc(s.tf || '')} candles · lean ${esc(s.lean || '—')}`}</small></div>
       ${sk ? `<p class="muted small">Last skip ${hm(sk.at)}: ${esc(sk.why)}</p>` : ''}</section>`; }
   const an = x.analysis; if (!an || !an.a || an.a.even_pct == null) return `<section class="card"><div class="card-h"><h3>Analysis</h3></div><p class="muted">${x.on ? 'Reading the market…' : '—'}</p></section>`;
@@ -481,9 +484,9 @@ function digitPanel(x, an) {
     : mode === 'ou' ? bar('a', `Over ${a.over_digit} · ${f1(a.over_pct)}% (${a.over})`, a.over_pct) + bar('b', `Under ${a.under_digit} · ${f1(a.under_pct)}% (${a.under})`, a.under_pct) : '';
   const peak = Math.max(...a.freq, 1);
   const grid = a.freq.map((v, d) => `<div class="dg-cell${d === a.most ? ' most' : ''}${d === a.least ? ' least' : ''}"><small>${f1(a.freq_pct[d])}%</small><div class="dg-plot"><i style="height:${Math.max(2, v / peak * 58) * 48 / 58}px"></i></div><b>${d}</b></div>`).join('');
-  const next = an.wait ? esc(an.wait) : an.contract_type ? `${esc(sideLabel(an.contract_type, an.barrier))} on ${esc(SYMN(an.trade_symbol || p.symbol))}` : '';
-  return `<section class="card dg-panel"><div class="card-h"><h3>Live Signals</h3><span class="muted">${a.n} ticks · ${esc(SYMN(an.symbol || p.symbol))} · ${hm(an.at)}</span></div>
-    ${sig ? `<div class="sg-grid">${sig}</div>` : ''}${next ? `<p class="dg-next"><span class="eyebrow">Next</span>${next}</p>` : ''}</section>
+  const stl = sigStale(an.at), next = stl ? '' : an.wait ? esc(an.wait) : an.contract_type ? `${esc(sideLabel(an.contract_type, an.barrier))} on ${esc(SYMN(an.trade_symbol || p.symbol))}` : '';
+  return `<section class="card dg-panel"><div class="card-h"><h3>Live Signals</h3><span class="muted">${a.n} ticks · ${esc(SYMN(an.symbol || p.symbol))} · ${sigAge(an.at)}</span></div>
+    ${sig ? `<div class="sg-grid">${sig}</div>` : ''}${next ? `<p class="dg-next"><span class="eyebrow">${an.preview && !x.on ? 'Would trade' : 'Next'}</span>${next}</p>` : ''}</section>
     <section class="card dg-panel"><div class="card-h"><h3>${seqT}</h3></div><div class="sq-strip">${seq}</div></section>
     ${streaks ? `<section class="card dg-panel"><div class="card-h"><h3>Streak Analysis</h3></div>${streaks}</section>` : ''}
     ${bars ? `<section class="card dg-panel"><div class="card-h"><h3>${mode === 'eo' ? 'Even / Odd' : 'Over / Under'}</h3></div><div class="pb-list">${bars}</div></section>` : ''}
@@ -492,7 +495,7 @@ function digitPanel(x, an) {
 function liveHtml(x) { const d = x.day || {}, ss = x.ses, pos = x.pos;
   const mg = x.params.martingale ? `${x.step || 0}/${x.params.mg_max_steps} · ×${(x.mgFactor || x.params.mg_factor || 0).toFixed ? (+(x.mgFactor || x.params.mg_factor)).toFixed(2) : x.params.mg_factor}` : 'Off';
   return `<section class="card live-card"><div class="lv-top"><div><span class="eyebrow">Today</span><div class="big ${cls(d.pnl)}">${money(d.pnl || 0, true)}</div></div><div class="lv-r"><span class="eyebrow">All time</span><b class="${cls(x.stats.pnl)}">${money(x.stats.pnl || 0, true)}</b><small>${x.stats.n || 0} trades · ${pct(x.stats.winrate, 0)}</small></div></div>
-    ${dayBar(d.pnl, d.stop != null ? d.stop : x.params.day_sl, d.lock != null ? d.lock : x.params.day_tp)}
+    ${d.nolimit ? '<p class="muted small nolim">No daily limits on Real</p>' : dayBar(d.pnl, d.stop != null ? d.stop : x.params.day_sl, d.lock != null ? d.lock : x.params.day_tp)}
     <div class="kvs"><div><span class="eyebrow">Trades</span><b>${d.trades || 0}</b></div><div><span class="eyebrow">Win rate</span><b>${d.trades ? Math.round(d.wins / d.trades * 100) + '%' : '—'}</b></div><div><span class="eyebrow">Next stake</span><b>${x.next && x.next.stake ? money(x.next.stake) : money(x.params.stake)}</b></div><div><span class="eyebrow">Martingale</span><b>${mg}</b></div></div>
     ${ss && ss.on ? `<div class="ses-row"><span>${d.state !== 'trading' || ss.done >= ss.count ? `${Math.min(ss.done, ss.count)}/${ss.count} sessions` : `Session ${ss.current}/${ss.count} · ${money(ss.pnl, true)}`}${ss.until ? ' · next ' + hm(ss.until) : ''}</span>${sesDots(ss, d.state)}</div>` : ''}
     <p class="lv-msg">${esc(botLine(x))}</p>

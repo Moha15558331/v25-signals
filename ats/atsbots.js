@@ -288,7 +288,8 @@
     document.head.appendChild(st); }
   /* ---------------- 3) Run on server (v4.39.9) ---------------- */
   const SRV_IDS = ['rf', 'eo', 'ou', 'md', 'hl', 'tn', 'ei', 'sg', 'as', 'ru'];
-  const srvOn = b => !!lget('srv', {})[b];
+  const srvLinked = () => { try { return localStorage.getItem('ats.server.linked') === '1' && !!localStorage.getItem('ats.server.key'); } catch (_) { return false; } };
+  const srvOn = b => srvLinked() && !!lget('srv', {})[b];
   const srvSet = (b, on) => { const o = lget('srv', {}); o[b] = !!on; lset('srv', o); };
   const SRV = { data: null, timer: 0, busy: false, err: '' };
   async function srv(method, p, body) {
@@ -415,6 +416,7 @@
     SRV_IDS.forEach(b => { const panel = $(b + 'Panel'); if (!panel || panel.dataset.atsbSrv) return; panel.dataset.atsbSrv = '1';
       const anchor = $(b + 'AccountMode'); if (!anchor) return;
       anchor.insertAdjacentHTML('afterend', '<div class="rf-switch-row atsb-row atsb-srv"><span>Run on server <small id="' + b + 'SrvTag">' + (srvOn(b) ? 'connecting…' : 'off · runs in this app') + '</small></span><label class="rf-switch"><input type="checkbox" id="' + b + 'Srv"' + (srvOn(b) ? ' checked' : '') + '><span class="rf-slider"></span></label></div>');
+      if (!srvLinked()) { const cb = $(b + 'Srv'), tg = $(b + 'SrvTag'); cb.checked = false; cb.disabled = true; if (tg) tg.textContent = 'Requires server — unavailable in Browser Mode'; return; }
       const am0 = anchor.textContent;
       $(b + 'Srv').addEventListener('change', e => { const on = e.target.checked, x = SRV.data && SRV.data.bots && SRV.data.bots[b], go = $(b + 'Start');
         if (on && go && go.disabled && !srvOn(b)) { e.target.checked = false; const ne = $(b + 'Note'); if (ne) ne.textContent = 'Stop the bot in this app first'; return; }

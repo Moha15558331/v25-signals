@@ -494,7 +494,7 @@
     }
   }
 
-  function atsKey() { try { return localStorage.getItem('ats.server.key') || ''; } catch (e) { return ''; } }
+  function atsKey() { try { return localStorage.getItem('ats.server.linked') === '1' ? (localStorage.getItem('ats.server.key') || '') : ''; } catch (e) { return ''; } }
   function atsBase() { try { return (localStorage.getItem('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, ''); } catch (e) { return 'https://ats.2-29-170-227.sslip.io'; } }
   async function atsGet(path) {
     const key = atsKey();

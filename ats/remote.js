@@ -3,16 +3,21 @@
 (() => {
 'use strict';
 const DEF_URL = 'https://ats.2-29-170-227.sslip.io';
-const LS = { key: 'ats.server.key', url: 'ats.server.url' };
+const LS = { key: 'ats.server.key', url: 'ats.server.url', linked: 'ats.server.linked' };
+/* Browser Mode (v4.39.14): the old server is gone. A saved key alone no longer counts as connected;
+ * the server is used only after the user connects it from Settings (ats.server.linked = 1). */
 const get = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const set = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { } };
 const R = {
   st: null, hist: null, histBot: null, wantHist: null, wantStats: false, stats: null, err: null, lastOk: 0, busy: false, histAt: 0, statsAt: 0, listeners: [],
   url() { return (get(LS.url) || DEF_URL).replace(/\/+$/, ''); },
-  hasKey() { return !!get(LS.key); },
+  hasKey() { return !!get(LS.key) && get(LS.linked) === '1'; },
+  browser() { return !this.hasKey(); },
+  link() { set(LS.linked, '1'); },
+  unlink() { set(LS.linked, ''); this.st = null; this.hist = null; this.stats = null; this.err = null; },
   key() { return get(LS.key); },
   setKey(k) { set(LS.key, (k || '').trim()); this.st = null; this.hist = null; this.stats = null; this.err = null; },
-  forget() { set(LS.key, ''); this.st = null; this.hist = null; this.stats = null; },
+  forget() { set(LS.key, ''); set(LS.linked, ''); this.st = null; this.hist = null; this.stats = null; },
   on(fn) { this.listeners.push(fn); },
   changed() { for (const f of this.listeners) try { f(this); } catch (e) { console.error(e); } },
   async api(method, path, body) {
@@ -27,17 +32,17 @@ const R = {
   async pair(code) {
     let r, d; try { r = await fetch(this.url() + '/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }), cache: 'no-store' }); d = await r.json().catch(() => null); }
     catch (e) { throw new Error('Server unreachable — check your internet'); }
-    if (!r.ok || !d || !d.key) throw new Error((d && d.error) || 'Pairing failed'); this.setKey(d.key); return true;
+    if (!r.ok || !d || !d.key) throw new Error((d && d.error) || 'Pairing failed'); this.setKey(d.key); this.link(); return true;
   },
   async login(password, name) {
     let r, d; try { r = await fetch(this.url() + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, name: name || '' }), cache: 'no-store' }); d = await r.json().catch(() => null); }
     catch (e) { throw new Error('Server unreachable — check your internet'); }
-    if (!r.ok || !d || !d.key) throw Object.assign(new Error((d && d.error) || 'Sign-in failed'), { status: r.status }); this.setKey(d.key); this.me = d.me || null; return true;
+    if (!r.ok || !d || !d.key) throw Object.assign(new Error((d && d.error) || 'Sign-in failed'), { status: r.status }); this.setKey(d.key); this.link(); this.me = d.me || null; return true;
   },
   async signup(code, password) {
     let r, d; try { r = await fetch(this.url() + '/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, password }), cache: 'no-store' }); d = await r.json().catch(() => null); }
     catch (e) { throw new Error('Server unreachable — check your internet'); }
-    if (!r.ok || !d || !d.key) throw Object.assign(new Error((d && d.error) || 'Could not create the account'), { status: r.status }); this.setKey(d.key); this.me = d.me || null; return true;
+    if (!r.ok || !d || !d.key) throw Object.assign(new Error((d && d.error) || 'Could not create the account'), { status: r.status }); this.setKey(d.key); this.link(); this.me = d.me || null; return true;
   },
   async invitePeek(code) {
     let r, d; try { r = await fetch(this.url() + '/api/invite?code=' + encodeURIComponent(code), { cache: 'no-store' }); d = await r.json().catch(() => null); }

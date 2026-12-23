@@ -3,7 +3,7 @@
  * Forms are built once and only patched while not focused or edited, so the status poll never replaces an input (iPhone keyboard stays open). */
 (() => {
 'use strict';
-const APP_VER = '4.39.13';
+const APP_VER = '4.39.14';
 (function watchUpdates() {
   if (!('serviceWorker' in navigator)) return;
   const el = () => document.getElementById('updBar');
@@ -327,7 +327,7 @@ function go(v, arg) { if (v === 'bot' && arg) botId = arg; if (v === 'bot' && bo
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 
 /* ---------- header ---------- */
-function renderHeader() { const st = R.st; const anyOn = st && allBots(st).some(x => x.on);
+function renderHeader() { if (window.ATSBrowser && R.browser()) { window.ATSBrowser.header(); return; } const st = R.st; const anyOn = st && allBots(st).some(x => x.on);
   const mt5Tab = document.querySelector('#tabbar [data-go=mt5]'); if (mt5Tab) mt5Tab.hidden = false;
 
   const badge = $('modeBadge'); badge.className = 'badge ' + (!st ? 'off' : isReal(st) ? 'real' : '');
@@ -390,7 +390,7 @@ function mt5CardHtml() { const M = window.ATSMT5 && window.ATSMT5.data(); if (!M
     <div class="bc-s"><span>${esc(p ? `${p.dir === 'up' ? 'Buy' : 'Sell'} ${p.lots} open · ${money(p.profit, true)}` : noZone(e.reason || ''))}</span></div>
     <footer class="bc-f"><button type="button" class="btn ${run ? 'ghost' : 'primary'} sm" data-act="go"${window.ATSMT5.busy() ? ' disabled' : ''}>${run ? I.stop + 'Stop' : I.play + 'Start'}</button><button type="button" class="btn ghost sm" data-act="open">Details${I.chev}</button></footer></article>`; }
 let lastCards = '';
-function renderHome() {
+function renderHome() { if (window.ATSBrowser && R.browser()) { window.ATSBrowser.home(); return; }
   const paired = R.hasKey(); $('pairCard').hidden = paired && !R.authBad; $('homeMain').hidden = !paired || R.authBad;
   $('atsName').textContent = accountName();
   const st = R.st; if (!st) { $('statusTxt').textContent = !paired ? 'Not paired' : R.err ? R.err : 'Connecting…'; $('statusLine').className = 'status-line' + (R.err ? ' err' : ''); return; }
@@ -680,7 +680,7 @@ function meter(v, be) { const w = v == null ? 0 : Math.max(0, Math.min(100, v * 
   return `<div class="meter"><i class="${v == null ? '' : ok ? 'ok' : 'bad'}" style="width:${w}%"></i>${be != null ? `<em style="left:${be * 100}%"></em>` : ''}</div>`; }
 function sesCard(x) { const ss = x.ses; if (!ss || !ss.on) return ''; const end = e => e === 'tp' ? 'Target' : e === 'sl' ? 'Stop' : 'Day limit';
   return `<section class="card"><div class="card-h"><h3>${esc(x.name)} · sessions today</h3><span class="muted">${Math.min(ss.done, ss.count)}/${ss.count}</span></div>${(ss.log || []).length ? ss.log.map(s => `<div class="row"><div class="l"><b>Session ${s.n}</b><small>${s.trades} trades · ${end(s.end)} · ${hm(s.t)}</small></div><div class="r ${cls(s.pnl)}">${money(s.pnl, true)}</div></div>`).join('') : '<p class="empty">No sessions finished yet</p>'}</section>`; }
-function renderStats() { const st = R.st, el = $('statsBody'); chips($('statsChips'), statsBot, k => { statsBot = k; renderStats(); });
+function renderStats() { if (window.ATSBrowser && R.browser()) { window.ATSBrowser.stats(); return; } const st = R.st, el = $('statsBody'); chips($('statsChips'), statsBot, k => { statsBot = k; renderStats(); });
   if (!st) { el.innerHTML = '<div class="card"><p class="muted">Connect your server first.</p></div>'; return; }
   const bx = st.builder, bots = allBots(st).concat(bx && ((bx.stats && bx.stats.n) || bx.on) ? [{ id: 'builder', name: 'Builder', stats: bx.stats || {}, day: { trades: (bx.today || {}).trades || 0, pnl: (bx.today || {}).pnl || 0 } }] : []), pick = statsBot === 'all' ? bots : bots.filter(x => x.id === statsBot);
   const agg = pick.reduce((a, x) => { a.n += x.stats.n || 0; a.w += x.stats.wins || 0; a.l += x.stats.losses || 0; a.p += +x.stats.pnl || 0; a.dn += x.day.trades || 0; a.dp += +x.day.pnl || 0; return a; }, { n: 0, w: 0, l: 0, p: 0, dn: 0, dp: 0 });
@@ -698,12 +698,12 @@ function renderStats() { const st = R.st, el = $('statsBody'); chips($('statsChi
 
 /* ---------- history ---------- */
 function histRows() { const rows = (R.hist && R.hist.rows) || [], md = isReal(R.st) ? 'real' : 'demo'; /* v4.39.3: Demo and Real never mix */ return rows.filter(h => (h.mode === 'real' ? 'real' : 'demo') === md && rowBot(h) !== 'rf1h' && (histBot === 'all' || rowBot(h) === histBot)).slice().reverse(); }
-function renderHistory() { chips($('histChips'), histBot, k => { histBot = k; R.wantHist = k; $('histList').innerHTML = '<li class="empty">Loading…</li>'; R.refresh(true).catch(() => { }); renderHistory(); });
+function renderHistory() { if (window.ATSBrowser && R.browser()) { window.ATSBrowser.history(); return; } chips($('histChips'), histBot, k => { histBot = k; R.wantHist = k; $('histList').innerHTML = '<li class="empty">Loading…</li>'; R.refresh(true).catch(() => { }); renderHistory(); });
   if (R.histBot !== histBot) { if (!R.hist || R.histBot !== histBot) { $('histList').innerHTML = '<li class="empty">Loading…</li>'; return; } }
   const rows = histRows();
   const html = rows.length ? rows.slice(0, 300).map(h => tradeRow({ t: h.t, bot_id: rowBot(h), step: h.step, type: h.contract_type, barrier: h.barrier, stake: h.stake, profit: h.profit, status: h.status, mode: h.mode, capped: h.capped }, histBot === 'all')).join('') : '<li class="empty">No trades here yet</li>';
   if ($('histList').innerHTML !== html) $('histList').innerHTML = html; }
-$('exportBtn').onclick = () => { const rows = histRows().slice().reverse(); const cols = ['t', 'contract_id', 'bot', 'mode', 'symbol', 'contract_type', 'barrier', 'step', 'stake', 'payout', 'entry_spot', 'exit_spot', 'profit', 'status', 'why'];
+$('exportBtn').onclick = () => { const rows = (window.ATSBrowser && R.browser()) ? window.ATSBrowser.rows().slice().reverse() : histRows().slice().reverse(); const cols = ['t', 'contract_id', 'bot', 'mode', 'symbol', 'contract_type', 'barrier', 'step', 'stake', 'payout', 'entry_spot', 'exit_spot', 'profit', 'status', 'why'];
   const csv = [cols.join(',')].concat(rows.map(r => cols.map(c => { const v = c === 't' ? new Date(r.t * 1000).toISOString() : c === 'bot' ? rowBot(r) : r[c]; return v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v; }).join(','))).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `ats-history-${histBot}.csv`; a.click(); };
 
@@ -745,7 +745,7 @@ function bindMt5SimSettings(q, msim) {
   if (q('mt5SimReset')) q('mt5SimReset').onclick = async () => { if (!(await ask({ title: 'Reset MT5 sim?', text: 'The MT5 sim goes back to the start amount. The ATS sim and the Deriv demo are not changed.', ok: 'Reset' }))) return; try { await R.simMt5Reset(); toast({ level: 'info', title: 'MT5 sim reset' }); } catch (e) { errToast(e); } setSig = ''; renderSettings(); };
 }
 
-function renderSettings() { const st = R.st, el = $('setBody');
+function renderSettings() { if (window.ATSBrowser && R.browser()) { window.ATSBrowser.settings(); return; } const st = R.st, el = $('setBody');
   if (!st) { if (setSig !== 'none') { setSig = 'none'; if (gForm) { gForm.destroy(); gForm = null; } el.innerHTML = '<div class="card"><p class="muted">Connect your server first.</p></div>'; } return; }
   const real = st.real, rl = isReal(st), pref = themePref(), anyOn = allBots(st).some(x => x.on);
   const sim = st.sim || {}, msim = st.mt5_sim || {}; const sig = [rl, capOn(real), anyOn, pref, !!sim.on, +sim.start || 0, !!msim.on, +msim.start || 0, st.me && st.me.role, st.me && st.me.flags && st.me.flags.demo, st.me && st.me.flags && st.me.flags.real, st.me && st.me.flags && st.me.flags.mt5, st.mt5c && st.mt5c.full, st.mt5c && st.mt5c.configured].join('|');

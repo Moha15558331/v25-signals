@@ -159,6 +159,7 @@ function paintMt5Log(a, mode, rows) {
   const clr = $('mt5ClearHist'); if (clr) clr.hidden = !a.demo;
 }
 function render() { const box = $('mt5Body'); if (!box || !M.tab) return;
+  if (window.ATSBrowser && window.ATSRemote && window.ATSRemote.browser()) { window.ATSBrowser.mt5(); return; }
   if (!M.d) { M.built = false; box.innerHTML = `<div class="card"><p class="muted">${esc(M.err || 'Loading…')}</p></div>`; return; }
   if (!M.d.ea && (M.d.configured === false || M.d.full || !M.d.running)) {
     M.built = false;

@@ -91,7 +91,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   const base = () => (get('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, '');
   const S = { sim: null, mode: 'demo', at: 0 };
   async function api(method, p, body) {
-    const key = get('ats.server.key'); if (!key) throw new Error('No server key');
+    const key = get('ats.server.linked') === '1' ? get('ats.server.key') : ''; if (!key) throw new Error('No server key');
     const r = await fetch(base() + p, { method, cache: 'no-store', headers: Object.assign({ Authorization: 'Bearer ' + key }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => null); if (!r.ok || !d || d.ok === false) throw new Error((d && d.error) || ('Server ' + r.status)); return d;
   }
@@ -111,7 +111,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
     } else if (wasOn && typeof window.refreshDerivBalance === 'function') window.refreshDerivBalance(); // back to the Deriv demo balance
     wasOn = on;
   }
-  async function refresh() { if (!get('ats.server.key') || document.hidden) return; try { take(await api('GET', '/api/sim')); } catch (e) { } }
+  async function refresh() { if (get('ats.server.linked') !== '1' || !get('ats.server.key') || document.hidden) return; try { take(await api('GET', '/api/sim')); } catch (e) { } }
   const mo = new MutationObserver(() => { if (active()) paint(); });
   const watch = () => { ['walletPill', 'wBalance'].forEach(id => { const el = $(id); if (el && !el.__simW) { el.__simW = 1; mo.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] }); } }); };
 
@@ -120,7 +120,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   const sent = new Set(); let queue = []; try { queue = JSON.parse(get('sim.q') || '[]') || []; } catch (e) { }
   const saveQ = () => { try { localStorage.setItem('sim.q', JSON.stringify(queue.slice(-200))); } catch (e) { } };
   async function flush() {
-    while (queue.length && get('ats.server.key')) {
+    while (queue.length && get('ats.server.linked') === '1' && get('ats.server.key')) {
       const t = queue[0]; try { take(await api('POST', '/api/sim/trade', t)); } catch (e) { if (/Bad trade/.test(e.message)) { queue.shift(); saveQ(); continue; } setTimeout(flush, 15000); return; }
       queue.shift(); saveQ();
     }
@@ -180,7 +180,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
     };
   }
   function ui() {
-    if (!box) return; const show = !!get('ats.server.key') && !!S.sim && S.mode !== 'real'; box.hidden = !show; if (!show) return;
+    if (!box) return; const show = get('ats.server.linked') === '1' && !!get('ats.server.key') && !!S.sim && S.mode !== 'real'; box.hidden = !show; if (!show) return;
     const on = !!S.sim.on, start = +S.sim.start || 0; $('simOnA').checked = on; $('simRowA').hidden = !on;
     box.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', on && +b.dataset.v === start));
     const inp = $('simInA'), custom = on && start && start !== 10 && start !== 50;

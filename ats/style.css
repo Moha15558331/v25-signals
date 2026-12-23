@@ -360,3 +360,13 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]
 .seg.sm{padding:2px;border-radius:9px;gap:2px}.seg.sm button{height:28px;padding:0 10px;font-size:12px;border-radius:7px;flex:none}
 .fseg{flex:none}
 .d1-rv{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line2);background:transparent;color:var(--tx2);font-weight:700;font-size:12px;margin-right:6px}.d1-rv.on{color:var(--acc);border-color:var(--acc);background:var(--s3)}
+
+/* Browser Mode (v4.39.14) */
+.bm-card .card-h .chip{font-size:11px;padding:2px 8px;border-radius:999px}
+.bm-card p{padding:0 16px 8px}
+.bm-conn{padding:8px 16px 12px}
+.bm-conn summary{cursor:pointer;font-size:13px;font-weight:600;opacity:.8;padding:4px 0}
+.bm-conn .field{margin-top:8px}
+.bm-conn .btn{margin-top:8px}
+.bm-note{padding:14px 16px}
+.trades .t-pl small{display:block;font-size:11px;opacity:.7;text-align:right}

@@ -33,7 +33,7 @@
   let balAt = 0; const refreshBal = () => { if (Date.now() - balAt < 10000) return; balAt = Date.now(); try { if (typeof window.refreshDerivBalance === 'function') window.refreshDerivBalance(); } catch (e) { } };
   async function rest(path, opts) {
     const tok = token(); if (!tok) throw httpErr(NO_TOKEN);
-    const r = await fetch(API + path, Object.assign({}, opts, { headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', 'Deriv-App-ID': APP_ID } }));
+    const r = await fetch(API + path, Object.assign({}, opts, { headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', 'Deriv-App-ID': (window.derivAppId ? window.derivAppId() : APP_ID) } }));
     const d = await r.json().catch(() => ({})); if (!r.ok) throw httpErr(d.message || (d.error && d.error.message) || 'Account error'); return d;
   }
 

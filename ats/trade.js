@@ -26,7 +26,7 @@
   const cur = () => { const a = window._derivAccounts && window._derivAccounts[pillMode()]; return (a && a.currency) || 'USD'; };
   async function api(path, opts) {
     const tok = localStorage.getItem('deriv_access_token'); if (!tok) throw new Error('Connect your account first');
-    const r = await fetch(API + path, Object.assign({}, opts, { headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', 'Deriv-App-ID': APP_ID } }));
+    const r = await fetch(API + path, Object.assign({}, opts, { headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', 'Deriv-App-ID': (window.derivAppId ? window.derivAppId() : APP_ID) } }));
     const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || 'Account error'); return d;
   }
   const T = { ws: null, mode: null, id: 1, pend: {}, opening: null };

@@ -5,6 +5,8 @@
 (() => {
   if (window.__atsGate) return; window.__atsGate = 1;
   try { sessionStorage.removeItem('gate.back'); } catch (e) { }
+  // Deriv-App-ID sent with pat_ tokens (New Deriv API). Optional override saved on this device: localStorage 'deriv.app_id'.
+  window.derivAppId = function () { try { const v = (localStorage.getItem('deriv.app_id') || '').trim(); if (v) return v; } catch (e) { } return '34RU3QCnEXwrEcu4GdFMY'; };
   const HK = 'ats.local.hist.v1', MAX = 1500;
   const load = () => { try { const a = JSON.parse(localStorage.getItem(HK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   const seen = new Set(load().map(h => String(h.contract_id)));

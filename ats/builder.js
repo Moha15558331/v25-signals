@@ -575,7 +575,7 @@ function csvOut() { const rows = myRows(), v = view() || {}; if (!rows.length) r
   a.href = u; a.download = nm + ' transactions.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 1500); toast({ level: 'ok', title: 'CSV downloaded' }); }
 /* live tick chart (public Deriv ticks) with entry/exit markers of this bot's contracts */
 let chWs = null, chSym = '', chTicks = [], chPip = 2;
-const CH_WS = 'wss://ws.derivws.com/websockets/v3?app_id=1089';
+const CH_WS = 'wss://api.derivws.com/trading/v1/options/ws/public'; // v4.39.15: legacy ws.derivws.com is gone
 function chartSym(rows) { try { const b = ws && ws.getBlocksByType('trade_definition_market', false)[0]; const s = b && b.getFieldValue('SYMBOL_LIST'); if (s) return s; } catch (e) { } return (rows[0] && rows[0].symbol) || '1HZ10V'; }
 function chartStart(sym) { if (chWs && chSym === sym) return; chartStop(); chSym = sym; chTicks = []; const nm = (SYMS.find(x => x[1] === sym) || [sym])[0]; const s = $('blChS'); if (s) s.textContent = nm;
   try { const w = chWs = new WebSocket(CH_WS); w.onopen = () => w.send(JSON.stringify({ ticks_history: sym, count: 150, end: 'latest', style: 'ticks', subscribe: 1 }));

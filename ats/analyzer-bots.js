@@ -396,7 +396,7 @@
   const getToken = () => localStorage.getItem('deriv_access_token');
   async function api(path, opts) {
     const token = getToken(); if (!token) throw new Error('Connect your account first');
-    const res = await fetch('https://api.derivws.com' + path, Object.assign({}, opts, { headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Deriv-App-ID': '34RU3QCnEXwrEcu4GdFMY' } }));
+    const res = await fetch('https://api.derivws.com' + path, Object.assign({}, opts, { headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Deriv-App-ID': (window.derivAppId ? window.derivAppId() : '34RU3QCnEXwrEcu4GdFMY') } }));
     const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.message || 'API error'); return d;
   }
   const isReal = () => !!document.querySelector('.wallet-pill')?.classList.contains('real');

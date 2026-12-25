@@ -514,17 +514,29 @@
     while (contents.length && contents[0].role !== 'user') contents.shift();
     if (!contents.length) return null;
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 40000) : null;
     try {
       // gemini-flash-latest first; if it is overloaded/unavailable (503/404/429/500), try the next Gemini model before falling back to built-in answers.
       const models = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-flash-lite-latest'];
       let r = null, d = null;
-      for (const model of models) {
-        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: { maxOutputTokens: 800 } }), signal: ctrl ? ctrl.signal : undefined });
+      for (let mi = 0; mi < models.length; mi++) {
+        const model = models[mi];
+        // Each attempt gets its own short timeout so a hanging model doesn't eat the whole budget before the next one is tried.
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const onAbort = () => { try { ac && ac.abort(); } catch (e) { } };
+        if (ctrl && ac) ctrl.signal.addEventListener('abort', onAbort);
+        const t2 = ac ? setTimeout(onAbort, mi === models.length - 1 ? 15000 : 9000) : null;
+        try {
+        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: { maxOutputTokens: 800 } }), signal: ac ? ac.signal : undefined });
         d = await r.json().catch(() => null);
         if (r.ok && d) break;
         if (![404, 429, 500, 503].includes(r.status)) break;
+        } catch (e) {
+          r = { ok: false, status: 0 }; d = null;
+          if (ctrl && ctrl.signal.aborted) break;
+        } finally { if (t2) clearTimeout(t2); if (ctrl && ac) ctrl.signal.removeEventListener('abort', onAbort); }
       }
+      if (!r) return { error: 'Network error' };
       if (!r.ok || !d) return { error: (d && d.error && d.error.message) || ('HTTP ' + r.status) };
       const parts = d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts || [];
       const text = parts.map(p => p.text || '').join('').trim();

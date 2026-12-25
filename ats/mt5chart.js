@@ -1,13 +1,12 @@
-/* Deriv ATS · MT5 chart (v5.12.12): taller plot (~65dvh), toolbar ideas icon, symbol picker, sliding M1–MN bar. */
+/* Deriv Analyzer · MT5 (v5.3.8): the MT5-style chart from the public Deriv feed (symbol picker, sliding M1–MN bar, ideas card),
+ * opened from the Analyzer ☰ menu → MT5. Browser only: no server bridge. */
 (() => {
   'use strict';
   if (window.__anMt5Chart) return; window.__anMt5Chart = 1;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  // Moved out of the Analyzer: drop the leftover menu item if an older shell painted it.
-  try { const m = $('menuMt5Chart'); if (m) m.remove(); const v0 = $('viewMt5Chart'); if (v0) v0.remove(); } catch (e) { }
-  const atsView = $('v-mt5') || $('mt5Body');
-  if (!atsView) return;
+  const menu = $('appMenu'), anchor = $('viewAi') || $('viewBots');
+  if (!menu || !anchor) return;
 
   const WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
   const TFS = [['M1', 60], ['M5', 300], ['M15', 900], ['M30', 1800], ['H1', 3600], ['H4', 14400], ['D1', 86400], ['W1', 604800], ['MN', 2592000]];
@@ -46,7 +45,9 @@
     if (!hit) hit = MARKETS.find(m => nz(m[0]).includes(n) || n.includes(nz(m[0])) || m[1].toLowerCase() === n);
     return hit || [q, /^[A-Z0-9_]+$/.test(u) ? u : '1HZ25V', q];
   }
-  const S = { mt5Name: MARKETS[2][0], deriv: '1HZ25V', sub: MARKETS[2][2], tf: localStorage.getItem('an.mt5.tf') || 'M5', ideas: localStorage.getItem('an.mt5.ideas') === '1', c: [], visible: false, pip: 2, pos: [], deals: [], acc: null, sym: null, err: '', exits: [], pick: false };
+  const savedSym = (() => { try { return localStorage.getItem('an.mt5.sym') || ''; } catch (e) { return ''; } })();
+  const S0 = savedSym ? resolve(savedSym) : MARKETS[2];
+  const S = { mt5Name: S0[0], deriv: S0[1], sub: S0[2], tf: localStorage.getItem('an.mt5.tf') || 'M5', ideas: localStorage.getItem('an.mt5.ideas') === '1', c: [], visible: false, pip: 2, pos: [], deals: [], acc: null, sym: null, err: '', exits: [], pick: false };
   const G = { p: null, md: null, vx: 0, pts: [], held: 0, reload: 0, resized: 0 };
   const light = () => (document.documentElement.dataset.theme || (document.body.classList.contains('theme-dark') ? 'dark' : 'light')) !== 'dark';
   const pal = () => light()
@@ -73,14 +74,11 @@
     return { dir, high, low, r618: retr(0.618), r786: retr(0.786) };
   }
 
-  /* ---------- mount on the ATS MT5 details page ---------- */
-  const page = $('v-mt5');
-  if (!$('m5cHost')) {
-    const host = document.createElement('div'); host.id = 'm5cHost';
-    const body = $('mt5Body');
-    if (body && body.parentNode) body.parentNode.insertBefore(host, body);
-    else page.appendChild(host);
-  }
+  /* ---------- Analyzer view + ☰ menu item ---------- */
+  const view = document.createElement('div'); view.className = 'view'; view.id = 'viewMt5'; view.hidden = true;
+  view.innerHTML = '<div class="page-head"><button type="button" class="menu-btn" id="menuBtnMt5" aria-label="Open menu">☰</button><h1 class="page-title"><span>Deriv</span> MT5</h1></div><div id="m5cHost"></div>';
+  anchor.parentNode.insertBefore(view, anchor.nextSibling);
+  const page = view;
   const host = $('m5cHost');
   host.innerHTML = `
     <div class="m5c-frame">
@@ -105,7 +103,15 @@
     <div class="m5c-idea" id="m5cIdea" hidden></div>`;
   const st = document.createElement('style');
   st.textContent = `
-#m5cHost{margin:0 0 12px;position:relative;display:flex;flex-direction:column;height:65dvh;min-height:280px}
+body.mt5-full{padding:0!important;margin:0;overflow:hidden}
+body.mt5-full .container{max-width:none;width:100%;margin:0;padding:0}
+#viewMt5{display:flex;flex-direction:column;height:100vh;height:100dvh;margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box;overflow:hidden;background:var(--bg,#0a0e17)}
+body.theme-light #viewMt5{background:var(--bg,#eef1f6)}
+#viewMt5[hidden]{display:none!important}
+#viewMt5 .page-head{flex:none;margin:0;padding:4px 128px 4px 10px;min-height:48px;box-sizing:border-box}
+#viewMt5 .page-title{margin:0;color:var(--text)!important;font-size:20px}
+#viewMt5 .page-title span{color:#ff3b5c}
+#m5cHost{margin:0 6px 6px;position:relative;display:flex;flex-direction:column;flex:1;min-height:280px}
 .m5c-frame{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--s1,var(--bg2,var(--bg)));border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0 7px 7px;box-sizing:border-box}
 .m5c-tfslot{flex:none;display:flex;align-items:center;height:40px;background:transparent;overflow:hidden}
 .m5c-tfmain{flex:1;min-width:0;position:relative;height:40px;overflow:hidden}
@@ -162,9 +168,9 @@ html.is-real .m5c-idea .h,html.is-real .m5c-idea .g{color:var(--gold,#fbbf24)}`;
     const m = resolve(raw); S.mt5Name = m[0]; S.deriv = m[1]; S.sub = m[2]; if (userPick) S.pick = true;
     $('m5cSymName').textContent = S.mt5Name;
     $('m5cSub').textContent = S.sub;
-    const span = page && page.querySelector('.page-title span'); if (span) span.textContent = S.mt5Name.replace(' Index', '') + ' CFD';
   }
   function configuredSymbol() {
+    if (savedSym && !window.ATSMT5) return savedSym;
     const d = window.ATSMT5 && window.ATSMT5.data && window.ATSMT5.data();
     const ea = d && d.ea || {};
     const inp = $('m5_symbol');
@@ -224,6 +230,7 @@ html.is-real .m5c-idea .h,html.is-real .m5c-idea .g{color:var(--gold,#fbbf24)}`;
     }
     closePop();
     setMarket(m[0], true);
+    try { localStorage.setItem('an.mt5.sym', S.mt5Name); } catch (e) { }
     load();
     const M = window.ATSMT5;
     if (M && M.saveSymbol) { const ok = await M.saveSymbol(S.mt5Name); if (ok) S.pick = false; }
@@ -304,9 +311,7 @@ html.is-real .m5c-idea .h,html.is-real .m5c-idea .g{color:var(--gold,#fbbf24)}`;
     const live = window.ATSMT5 && window.ATSMT5.data && window.ATSMT5.data();
     if (live && (live.ea || live.ok)) { take(shape(live)); return; }
     try {
-      const R = window.ATSRemote;
-      const d = R && R.api ? await R.api('GET', '/api/mt5/positions') : null;
-      if (d) take(d);
+      /* browser only: no MT5 server bridge */
     } catch (e) { S.err = e.message || ''; }
   }
   let pollT = 0;
@@ -691,14 +696,32 @@ html.is-real .m5c-idea .h,html.is-real .m5c-idea .g{color:var(--gold,#fbbf24)}`;
 
   function start() { if (S.visible) { draw(); return; } S.visible = true; host.hidden = false; syncUI(); followConfig(); load(); poll(true); }
   function stop() { S.visible = false; /* keep host in the page but idle */ if (ws) try { ws.close(); } catch (e) { } clearTimeout(pollT); }
-  function hookShow() {
-    const M = window.ATSMT5; if (!M || M.__chartHook) return;
-    const prev = M.show; M.show = function (tab, home) { const out = prev.apply(this, arguments); tab ? start() : stop(); return out; }; M.__chartHook = 1;
-    if (page && !page.hidden) start();
+  /* menu + view switching, same pattern as Charts */
+  const item = document.createElement('button'); item.type = 'button'; item.className = 'app-menu-item'; item.id = 'menuMt5'; item.textContent = 'MT5';
+  const place = () => { const after = $('menuCharts') || $('menuTrade') || menu.querySelector('.app-menu-item[data-view="bots"]'); if (after && item.previousElementSibling !== after) after.insertAdjacentElement('afterend', item); else if (!item.parentNode) menu.querySelector('.app-menu-sep').insertAdjacentElement('beforebegin', item); };
+  place(); setTimeout(place, 800); setTimeout(place, 2500);
+  $('menuBtnMt5').addEventListener('click', () => { if (typeof openMenu === 'function') openMenu(); else { menu.classList.add('open'); const bd = $('menuBackdrop'); if (bd) bd.classList.add('open'); } });
+  const prevShow = window.showView;
+  function showMt5() {
+    if (typeof prevShow === 'function') { try { prevShow('viewMt5'); } catch (e) { } }
+    ['viewHome', 'viewBots', 'viewTechnicals', 'viewAi', 'viewTrade', 'viewCharts', 'viewBuilder'].forEach(id => { const el = $(id); if (el) { el.hidden = true; el.classList.remove('active'); } });
+    document.body.classList.remove('charts-full');
+    view.hidden = false; view.classList.add('active');
+    menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
+    menu.classList.remove('open'); const bd = $('menuBackdrop'); if (bd) bd.classList.remove('open');
+    document.body.classList.add('mt5-full');
+    start();
+    requestAnimationFrame(() => draw());
+    window.scrollTo({ top: 0 });
   }
-  hookShow();
-  const hookT = setInterval(() => { hookShow(); if (window.ATSMT5 && window.ATSMT5.__chartHook) clearInterval(hookT); }, 50);
-  setTimeout(() => clearInterval(hookT), 8000);
+  if (typeof prevShow === 'function') window.showView = function (id) { if (id === 'viewMt5') return showMt5(); hide(); return prevShow.apply(this, arguments); };
+  function hide() { if (!S.visible && view.hidden) return; document.body.classList.remove('mt5-full'); view.hidden = true; view.classList.remove('active'); item.classList.remove('active'); stop(); closePop(); closeAsk(); closeTf(); }
+  item.addEventListener('click', () => showMt5());
+  menu.addEventListener('click', e => { const b = e.target.closest('.app-menu-item'); if (b && b !== item) hide(); });
+  // other views opened from inside a page (e.g. a bot card) also hide MT5
+  new MutationObserver(() => { if (S.visible && ['viewHome', 'viewBots', 'viewTechnicals', 'viewAi', 'viewTrade', 'viewCharts', 'viewBuilder'].some(id => { const el = $(id); return el && !el.hidden; })) hide(); })
+    .observe(document.querySelector('.container') || document.body, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
+
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.visible) { if (!ws || ws.readyState > 1) load(); poll(true); } });
   syncUI();
 

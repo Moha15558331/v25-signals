@@ -309,8 +309,8 @@
 
   /* ---------- menu + view ---------- */
   const item = document.createElement('button'); item.type = 'button'; item.className = 'app-menu-item ats-item'; item.id = 'menuBuilder';
-  item.innerHTML = '<span>Bot Builder</span><small>Browser</small>';
-  const atsItem = $('menuAts'); if (atsItem) atsItem.insertAdjacentElement('beforebegin', item); else { const after = menu.querySelector('.app-menu-item[data-view="bots"]'); (after || menu.firstChild).insertAdjacentElement('afterend', item); }
+  item.innerHTML = '<span>Bot Builder</span>';
+  const aiItem = menu.querySelector('.app-menu-item[data-view="ai"]'); if (aiItem) aiItem.insertAdjacentElement('afterend', item); else menu.querySelector('.app-menu-sep').insertAdjacentElement('beforebegin', item);
   const view = document.createElement('div'); view.className = 'view lb-view'; view.id = 'viewBuilder'; view.hidden = true;
   view.innerHTML = `<div class="page-head lb-head"><button type="button" class="menu-btn" id="menuBtnBuilder" aria-label="Open menu">☰</button><h1 class="page-title">Bot Builder</h1></div><section id="v-builder" hidden></section>`;
   anchor.parentNode.insertBefore(view, anchor.nextSibling);
@@ -366,7 +366,7 @@ body.bl-ovon .app-menu:not(.open){box-shadow:none}
   setInterval(() => { if (visible && (S.bot.running || S.open)) render(); }, 1000);
   const prevShow = window.showView;
   async function showBuilder() {
-    try { if (window.DerivShell) window.DerivShell.closeATS(); } catch (e) { }
+    
     if (typeof prevShow === 'function') prevShow('viewBuilder');
     view.hidden = false; view.classList.add('active'); $('v-builder').hidden = false; visible = true;
     menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
@@ -381,7 +381,6 @@ body.bl-ovon .app-menu:not(.open){box-shadow:none}
   window.showView = function (id) { if (id === 'viewBuilder') return showBuilder(); hideBuilder(); return prevShow.apply(this, arguments); };
   item.addEventListener('click', () => window.showView('viewBuilder'));
   menu.querySelectorAll('.app-menu-item[data-view]').forEach(b => b.addEventListener('click', hideBuilder));
-  if (atsItem) atsItem.addEventListener('click', () => { if (visible) { visible = false; item.classList.remove('active'); } });
   /* leaving the page: stop the loop and close every socket (an open contract still settles on Deriv; it is picked up on the next run) */
   window.addEventListener('pagehide', () => { if (S.bot.running || S.open) { S.bot.running = false; S.bot.status = 'stopped'; S.bot.msg = 'Stopped · the page was closed'; log(S.bot.msg, 'warn'); } feedStop(); tradeClose(); });
   if (location.hash === '#builder') setTimeout(() => window.showView('viewBuilder'), 0);

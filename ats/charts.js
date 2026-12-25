@@ -162,7 +162,7 @@ html.is-real .ch-idea .h,html.is-real .ch-idea .g{color:var(--gold,#fbbf24)}
   $('menuBtnCharts').addEventListener('click', () => { if (typeof openMenu === 'function') openMenu(); });
   const prevShow = window.showView;
   function showCharts() {
-    try { if (window.DerivShell) window.DerivShell.closeATS(); } catch (e) { }
+    
     prevShow('viewCharts'); view.hidden = false; view.classList.add('active');
     menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
     document.body.classList.add('charts-full');

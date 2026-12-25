@@ -675,6 +675,7 @@
   function atsKey() { try { return localStorage.getItem('ats.server.linked') === '1' ? (localStorage.getItem('ats.server.key') || '') : ''; } catch (e) { return ''; } }
   function atsBase() { try { return (localStorage.getItem('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, ''); } catch (e) { return 'https://ats.2-29-170-227.sslip.io'; } }
   async function atsGet(path) {
+    return { noAuth: true }; // v5.3.8: the ATS server is removed; bot results come from this device's trade log
     const key = atsKey();
     if (!key) return { noAuth: true };
     const r = await fetch(atsBase() + path, { cache: 'no-store', headers: { Authorization: 'Bearer ' + key } });
@@ -697,6 +698,7 @@
     return data;
   }
   async function atsPostAi(messages, context) {
+    return { noAuth: true }; // v5.3.8: the ATS server is removed
     const key = atsKey();
     if (!key) return { noAuth: true };
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -1099,6 +1101,7 @@
       } catch (e) { }
     }
     async function cancelAlert(id) {
+      return; // v5.3.8: the ATS server is removed
       if (!id || !atsKey()) return;
       try {
         await fetch(atsBase() + '/api/alerts/cancel', {

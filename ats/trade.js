@@ -137,7 +137,7 @@
   $('menuBtnTrade').addEventListener('click', () => { if (typeof openMenu === 'function') openMenu(); });
   const prevShow = window.showView;
   function showTrade() {
-    try { if (window.DerivShell) window.DerivShell.closeATS(); } catch (e) { }
+    
     prevShow('viewTrade'); view.hidden = false; view.classList.add('active');
     menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
     S.visible = true; sync(); refresh(true); tickOpen();
@@ -426,5 +426,5 @@
   try { const mv = document.querySelector('meta[name=app-version]'); if (mv) new MutationObserver(setV).observe(mv, { attributes: true, attributeFilter: ['content'] }); } catch (e) { }
   window.AnalyzerTrade = { show: showTrade, state: S };
   // Charts page (v5.12.12) — see charts.js
-  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=9'; document.body.appendChild(c); }
+  if (!window.__anCharts) { const c = document.createElement('script'); c.src = './charts.js?v=10'; document.body.appendChild(c); }
 })();

@@ -1,7 +1,7 @@
 {
-  "name": "Deriv Analyzer \u00b7 ATS",
-  "short_name": "ATS",
-  "description": "Deriv Analyzer with its bots, plus Deriv ATS: ATS Bot, Rise and Fall, Even/Odd, Over/Under, Matches/Differs and MT5, running 24/7 on your server.",
+  "name": "Deriv Analyzer",
+  "short_name": "Analyzer",
+  "description": "Deriv Analyzer with its bots, Trade, Charts, MT5 chart, Technicals, Deriv AI and Bot Builder.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

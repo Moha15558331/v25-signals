@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ATS">
 <meta name="application-name" content="Deriv Analyzer">
-<meta name="app-version" content="5.3.7">
+<meta name="app-version" content="5.3.8">
 <title>Deriv Analyzer</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -1124,18 +1124,10 @@ body.theme-light .rf-popup-box{box-shadow:0 24px 60px rgba(15,23,42,.2)}
 
 
 
-/* ===== App shell (Deriv Analyzer + Deriv ATS) ===== */
+/* ===== App shell (Deriv Analyzer) ===== */
 body{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 .wallet-wrap{margin-top:env(safe-area-inset-top)}
 .app-menu{padding-top:calc(18px + env(safe-area-inset-top))}
-.app-menu-item.ats-item{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.app-menu-item.ats-item small{font-size:11px;font-weight:600;color:var(--muted)}
-.app-menu-item.ats-item.active small{color:var(--green)}
-.ats-layer{position:fixed;inset:0;z-index:70;background:var(--bg)}
-.ats-layer[hidden]{display:none}
-.ats-layer iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
-body.ats-open{overflow:hidden}
-body.ats-open .wallet-wrap{display:none !important}
 .adb-hint{font-size:10px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .adb-panel .rf-row{grid-template-columns:1fr 1fr}
 .rf-seg.adb-sig button.active[data-v="with"]{background:var(--green-bg);color:var(--green)}
@@ -7913,7 +7905,7 @@ function updateTechnicalsFromData() {
   </div>
 </div>
 
-<script src="analyzer-bots.js?v=7"></script>
-<script src="shell.js?v=2"></script>
+<script src="analyzer-bots.js?v=8"></script>
+<script src="shell.js?v=3"></script>
 </body>
 </html>

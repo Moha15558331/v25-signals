@@ -4,8 +4,7 @@
  *           history rows, the status line and the Live card show the side actually bought, with a small R.
  *  One market (Rise/Fall, Even/Odd, Over/Under): the signal comes from the chosen market's own last N ticks ("Ticks to analyze"), read on the public feed
  *           with that market's pip size; the Live Signals cards show that market; Both picks the higher share, a tie waits, it never alternates.
- *  Run on server (all 10 bots): a small switch in each bot; when it is on, Start / Stop / Reset go to the ATS server, which runs the same bot
- *           with the same settings on its own (it keeps trading with the app closed); P/L, Live, notes and history come from the server.
+ *  v5.3.8: browser only; the "Run on server" switches are removed.
  * Loaded from shell.js (index.html is not edited). */
 (function (root) {
   'use strict';
@@ -154,7 +153,7 @@
   const SIDE_RE = { rf: /\b(RISE|FALL|CALL|PUT)\b/i, eo: /\b(EVEN|ODD)\b/i, ou: /\b(OVER|UNDER) \d\b/i, md: /\b(MATCH|MATCHES|DIFFER|DIFFERS|DIFF) \d\b/i };
   const TRADE_TXT = /^(Open |Placing |[+-]?\$?\d+(\.\d+)? · )|\bopen$/i;
   function setCur(b, info) { CUR[b] = info && (info.rev || info.ct) ? info : null; fixLive(b); }
-  function fixEl(b, el) { const i = CUR[b]; if (!el || srvOn(b)) return; const t = el.textContent; if (el.dataset.atsbOut === t || !i) return;
+  function fixEl(b, el) { const i = CUR[b]; if (!el) return; const t = el.textContent; if (el.dataset.atsbOut === t || !i) return;
     const plain = t.replace(/R$/, ''); if (!TRADE_TXT.test(plain.trim()) || !SIDE_RE[b].test(plain)) return;
     const lab = ctLabel(i.ct, i.b), n = plain.replace(SIDE_RE[b], m => (m === m.toLowerCase() ? lab.toLowerCase() : lab));
     el.textContent = n; if (i.rev) el.insertAdjacentHTML('beforeend', '<span class="atsb-r" title="Reversed">R</span>'); el.dataset.atsbOut = el.textContent; }
@@ -286,153 +285,10 @@
       '.atsb-sh-b{display:flex;gap:8px;margin-top:14px}.atsb-sh-b button{flex:1;padding:9px;border-radius:9px;font-weight:700;font-size:13px;border:1px solid var(--line,#333);background:transparent;color:inherit}' +
       '.atsb-sh-b .atsb-sh-go{background:#d4a017;border-color:#d4a017;color:#1a1300}';
     document.head.appendChild(st); }
-  /* ---------------- 3) Run on server (v4.39.9) ---------------- */
-  const SRV_IDS = ['rf', 'eo', 'ou', 'md', 'hl', 'tn', 'ei', 'sg', 'as', 'ru'];
-  const srvLinked = () => { try { return localStorage.getItem('ats.server.linked') === '1' && !!localStorage.getItem('ats.server.key'); } catch (_) { return false; } };
-  const srvOn = b => srvLinked() && !!lget('srv', {})[b];
-  const srvSet = (b, on) => { const o = lget('srv', {}); o[b] = !!on; lset('srv', o); };
-  const SRV = { data: null, timer: 0, busy: false, err: '' };
-  async function srv(method, p, body) {
-    const u = (localStorage.getItem('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, ''), k = localStorage.getItem('ats.server.key') || '';
-    if (!k) throw new Error('Sign in to the ATS app first');
-    const r = await fetch(u + p, { method, headers: { Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
-    let j = null; try { j = await r.json(); } catch (_) { }
-    if (!r.ok || !j || j.ok === false) throw new Error((j && j.error) || ('Server error ' + r.status)); return j;
-  }
-  const v = id => { const e = $(id); return e ? e.value : undefined; };
-  /** The settings the bot itself would use (same inputs its getSettings reads), sent raw: the server applies the same limits. */
-  function srvSettings(b) {
-    if (!LEG[b]) return root.ADB && root.ADB.settingsOf ? root.ADB.settingsOf(b) : null;
-    const a = document.querySelector('#' + b + 'SigSeg button.active');
-    const sig = a ? (a.dataset.sigmode === 'one' ? 'one' : a.dataset.sig === 'with' ? 'all' : 'off') : 'off';
-    const o = { stake: v(b + 'Stake'), tp: v(b + 'TP'), sl: v(b + 'SL'), mart: v(b + 'Mart'), steps: v(b + 'Steps'), smart: !!($(b + 'Smart') || {}).checked, dur: v(b + 'Dur'), unit: v(b + 'DurUnit'),
-      market: v(b + 'Market'), side: segVal(b + 'SideSeg', 'side') || (b === 'md' ? 'match' : 'both'), sig, rev: !!($(b + 'AtsbRev') || {}).checked,
-      ticks: sig === 'one' ? nTicks(b) : (typeof getSampleSize === 'function' ? getSampleSize() : nTicks(b)) };
-    if (b === 'ou') { o.overDigit = v('ouOverDigit'); o.underDigit = v('ouUnderDigit'); }
-    if (b === 'md') { o.digit = v('mdDigit'); o.src = segVal('mdDigitSource', 'src') || 'market'; o.pred = !!($('mdPredSwitch') || {}).checked; }
-    return o;
-  }
-  const ADB_SIDE = (b, k) => { try { const s = root.ADBCore.BOTS[b].sides.find(z => z[0] === k); return s ? s[1] : k; } catch (_) { return k; } };
-  const sideTxt = (b, t) => (LEG[b] ? String(t.side || '').toUpperCase() + (t.digit != null && (b === 'ou' || b === 'md') ? ' ' + t.digit : '') : ADB_SIDE(b, t.side).toUpperCase());
-  const RTAG = '<span class="atsb-r" title="Reversed">R</span>';
-  /** After the app is reopened: show the running server bot's settings in its panel (once). */
-  const FILLED = {};
-  function srvFill(b, s) {
-    if (FILLED[b] || !s) return; FILLED[b] = 1; const set = (id, val) => { const e = $(id); if (e && val != null && val !== '') { e.value = val; } };
-    const click = (seg, attr, val) => { const x = document.querySelector('#' + seg + ' button[data-' + attr + '="' + val + '"]' + (attr === 'sig' ? ':not([data-sigmode])' : '')); if (x && !x.classList.contains('active')) x.click(); };
-    set(b + 'Stake', s.stake); set(b + 'TP', s.tp); set(b + 'SL', s.sl); set(b + 'Steps', s.steps); set(b + 'Dur', s.dur); set(b + 'DurUnit', s.unit); set(b + 'Market', s.market);
-    if (LEG[b]) { if (b !== 'md') set(b + 'Mart', s.martRaw != null && s.martRaw !== '' ? s.martRaw : s.mart); set(b + 'Ticks', s.ticks); if (b === 'ou') { set('ouOverDigit', s.overDigit); set('ouUnderDigit', s.underDigit); } if (b === 'md') set('mdDigit', s.digit);
-      click(b + 'SideSeg', 'side', s.side); if (s.sig === 'one') { const x = document.querySelector('#' + b + 'SigSeg button[data-sigmode="one"]'); if (x && !x.classList.contains('active')) x.click(); } else click(b + 'SigSeg', 'sig', s.sig === 'all' ? 'with' : 'without');
-      const rv = $(b + 'AtsbRev'); if (rv && rv.checked !== !!s.rev) { rv.checked = !!s.rev; rv.dispatchEvent(new Event('change')); } }
-    else { set(b + 'Mart', s.mart > 0 ? s.mart : 'auto'); set(b + 'Ticks', s.ticks); click(b + 'SideSeg', 'v', s.side); click(b + 'SigSeg', 'v', s.sigMode === 'off' ? 'without' : s.sigMode === 'one' ? 'one' : 'with');
-      const rv = $(b + 'Rev'); if (rv && rv.checked !== !!s.reverse) { rv.checked = !!s.reverse; rv.dispatchEvent(new Event('change')); } }
-  }
-
-  /* v4.39.12: Target Profit / Stoploss popup for bots running on the server. The server only reports its state, so the poll checks each
-   *  server bot: when it is stopped by TP or SL and that end was not shown yet, show the same popup as the in-app bot (session P/L, wins · losses).
-   *  The last end shown is remembered, so it shows once, also when the bot ended while the app was closed. */
-  const SEEN = (() => { try { return JSON.parse(localStorage.getItem(LS + 'srvEnd') || '{}'); } catch (_) { return {}; } })();
-  const seenSave = () => { try { localStorage.setItem(LS + 'srvEnd', JSON.stringify(SEEN)); } catch (_) { } };
-  let popQ = [], popBusy = false;
-  function srvPopup(type, title, amount, sub) {
-    const p = $('rfPopup'), box = $('rfPopupBox'); if (!p || !box) return; const ok = type === 'profit';
-    p.classList.remove('closing'); box.className = 'rf-popup-box ' + (ok ? 'profit' : 'loss'); box.style.animation = 'none'; void box.offsetWidth; box.style.animation = '';
-    if ($('rfPopupTitle')) $('rfPopupTitle').textContent = title; if ($('rfPopupSub')) $('rfPopupSub').textContent = sub || '';
-    if ($('rfPopupAmount')) { $('rfPopupAmount').textContent = amount; $('rfPopupAmount').className = 'rf-popup-amount ' + (ok ? 'green' : 'red'); }
-    if ($('rfPopupAnim')) $('rfPopupAnim').textContent = ok ? '✓' : '✕';
-    const wrap = $('rfPopupParticles'); if (wrap) { wrap.innerHTML = ''; const n = ok ? 18 : 10; for (let i = 0; i < n; i++) { const z = document.createElement('span'), an = (Math.PI * 2 * i) / n + Math.random() * 0.4, di = 40 + Math.random() * 70;
-      z.style.left = '50%'; z.style.top = '42%'; z.style.setProperty('--tx', Math.cos(an) * di + 'px'); z.style.setProperty('--ty', Math.sin(an) * di + 'px'); z.style.animationDelay = (Math.random() * 0.15) + 's'; wrap.appendChild(z); } }
-    p.style.display = 'flex'; p.classList.add('show'); }
-  function popNext() { if (popBusy || !popQ.length) return; const q = popQ.shift(); popBusy = true; srvPopup(q[0], q[1], q[2], q[3]);
-    const p = $('rfPopup'); let done = false; const fin = () => { if (done) return; done = true; clearInterval(iv); setTimeout(() => { popBusy = false; popNext(); }, 400); };
-    const iv = setInterval(() => { if (!p || !p.classList.contains('show')) fin(); }, 250); }
-  function srvEndPopup(b, x) {
-    const st = x.st || {}, h0 = (x.hist || [])[0] || {}, txt = String(x.note || '') + ' | ' + String(x.msg || '');
-    const is = w => [x.note, x.msg].some(t => String(t || '').trim() === w); const why = is('Target profit reached') ? 'tp' : is('Stoploss hit') ? 'sl' : null;
-    const stopped = !x.running && !x.open;
-    const key = [why, h0.id || '', h0.t || '', (+st.sessionPL || 0).toFixed(2), st.wins | 0, st.losses | 0].join('|');
-    const prev = SEEN[b];
-    if (!stopped || !why) { if (x.running && prev !== 'run') { SEEN[b] = 'run'; seenSave(); } return; }
-    if (prev === key) return; // already shown
-    if (prev === undefined) { SEEN[b] = key; seenSave(); return; } // first time this device sees this bot: an old end is not news
-    SEEN[b] = key; seenSave();
-    const pl = +st.sessionPL || 0, wl = (st.wins | 0) + ' wins · ' + (st.losses | 0) + ' losses';
-    if (why === 'tp') popQ.push(['profit', 'Target Profit Reached', LEG[b] ? '+$' + pl.toFixed(2) : money2(pl), wl]);
-    else popQ.push(['sl', 'Stoploss Hit', LEG[b] ? '-$' + Math.abs(pl).toFixed(2) : money2(pl), wl]);
-    popNext(); }
-  const money2 = x => (x >= 0 ? '+' : '-') + '$' + Math.abs(x).toFixed(2);
-  function srvRender(b) {
-    if (!srvOn(b)) return; const d = SRV.data, x = d && d.bots && d.bots[b]; const tag = $(b + 'SrvTag');
-    if (!x) { if (tag) tag.textContent = SRV.err ? SRV.err : 'connecting…'; return; }
-    try { srvEndPopup(b, x); } catch (_) { }
-    if (x.running || x.open) srvFill(b, x.settings); else FILLED[b] = 1;
-    const st = x.st || {}, pl = +st.sessionPL || 0, plEl = $(b + 'SessPL');
-    if (plEl) { plEl.textContent = (pl >= 0 ? '+' : '-') + '$' + Math.abs(pl).toFixed(2); plEl.style.color = pl > 0 ? 'var(--green)' : pl < 0 ? 'var(--red)' : ''; }
-    if ($(b + 'SessWins')) $(b + 'SessWins').textContent = st.wins | 0; if ($(b + 'SessLosses')) $(b + 'SessLosses').textContent = st.losses | 0;
-    const lv = x.live || { s: x.running ? 'Running' : 'Idle', d: x.running ? '' : 'Waiting for signal' }, ls = $(b + 'LiveStatus'), ld = $(b + 'LiveDetail');
-    if (ls) { ls.textContent = lv.s; ls.className = 'rf-live-status' + (/open$/.test(lv.s) ? ' open' : lv.s === 'Closed' ? ' closed' : lv.s === 'Attempting' ? ' attempt' : ''); if (lv.r && /open$/.test(lv.s)) ls.insertAdjacentHTML('beforeend', RTAG); }
-    if (ld) { ld.textContent = lv.d || ''; if (lv.r && !/open$/.test(lv.s)) ld.insertAdjacentHTML('beforeend', RTAG); }
-    const ne = $(b + 'Note'); if (ne) ne.textContent = x.note || x.msg || '';
-    const rows = (x.open ? [Object.assign({}, x.open, { status: 'Open' })] : []).concat(x.hist || []), hb = $(b + 'Hist');
-    if (hb) { const sig = rows.map(t => t.id + t.status).join(',') + '|' + rows.length; if (hb.dataset.srvSig !== sig) { hb.dataset.srvSig = sig;
-      hb.innerHTML = rows.length ? rows.map(t => { const open = t.status === 'Open', p = t.pl == null ? null : +t.pl, s = sideTxt(b, t);
-        const cls = /^(RISE|EVEN|OVER|MATCH|HIGHER|TOUCH|ENDS IN|STAYS IN|ASIAN UP|RESET CALL)/.test(s) ? 'rise' : 'fall';
-        return '<div class="rf-tx-item"><div><div class="rf-tx-main"><span class="rf-tx-type ' + cls + '">' + esc(s) + '</span>' + (t.reversed ? RTAG : '') + '<span class="rf-tx-ref">' + esc(String(t.id).slice(-8)) + '</span></div>' +
-          '<div class="rf-tx-meta">' + esc(t.sym || '') + (t.barrier && !LEG[b] ? ' · ' + esc(t.barrier2 ? '±' + String(t.barrier).slice(1) : t.barrier) : '') + ' · $' + Number(t.stake || 0).toFixed(2) + '</div></div>' +
-          '<div class="rf-tx-right"><div class="rf-tx-pl ' + (p == null ? '' : p >= 0 ? 'pos' : 'neg') + '">' + (p == null ? '—' : (p >= 0 ? '+' : '') + p.toFixed(2)) + '</div><div class="rf-tx-st ' + (open ? 'open' : p >= 0 ? 'won' : 'lost') + '">' + esc(t.status) + '</div></div></div>'; }).join('')
-        : '<div class="rf-tx-empty">No trades yet</div>'; } }
-    const go = $(b + 'Start'), sp = $(b + 'Stop'); if (go) go.disabled = !!(x.running || x.open); if (sp) sp.disabled = !(x.running || x.open);
-    const am = $(b + 'AccountMode'); if (am) am.textContent = 'SERVER · ' + String(x.running || x.open ? x.mode : d.mode).toUpperCase();
-    if (tag) tag.textContent = x.running ? 'running on the server' + (x.mode === 'real' ? ' · REAL' : ' · demo') : x.open ? 'finishing the open trade' : 'on · keeps running when the app is closed';
-  }
-  async function srvPoll(force) {
-    clearTimeout(SRV.timer); const any = SRV_IDS.some(b => srvOn(b) && $(b + 'Panel'));
-    if (any && (force || !document.hidden) && !SRV.busy) { SRV.busy = true;
-      try { SRV.data = await srv('GET', '/api/anbots'); SRV.err = ''; } catch (e) { SRV.err = String(e.message || e); } SRV.busy = false;
-      SRV_IDS.forEach(srvRender); }
-    SRV.timer = setTimeout(srvPoll, any ? 2500 : 6000);
-  }
-  function goldConfirm(title, lines) {
-    return new Promise(res => { const w = document.createElement('div'); w.className = 'atsb-sheet-wrap';
-      w.innerHTML = '<div class="atsb-sheet"><div class="atsb-sh-t">' + esc(title) + '</div>' + lines.map(l => '<div class="atsb-sh-l">' + esc(l) + '</div>').join('') +
-        '<div class="atsb-sh-b"><button type="button" class="atsb-sh-no">Cancel</button><button type="button" class="atsb-sh-go">Start on Real</button></div></div>';
-      const done = ok => { w.remove(); res(ok); }; w.addEventListener('click', e => { if (e.target === w || e.target.classList.contains('atsb-sh-no')) done(false); else if (e.target.classList.contains('atsb-sh-go')) done(true); });
-      document.body.appendChild(w); });
-  }
-  const NAME = { rf: 'Rise / Fall', eo: 'Even / Odd', ou: 'Over / Under', md: 'Matches / Differs', hl: 'Higher / Lower', tn: 'Touch / No Touch', ei: 'Ends In / Out', sg: 'Stays In / Goes Out', as: 'Asian', ru: 'Reset Call / Put' };
-  async function srvAct(b, act) {
-    const ne = $(b + 'Note'), say = t => { if (ne) ne.textContent = t; };
-    try {
-      if (act === 'start') { const s = srvSettings(b); if (!s) return say('Settings not ready yet');
-        const cur = await srv('GET', '/api/anbots'); SRV.data = cur; let real = cur.mode === 'real';
-        if (real) { const ok = await goldConfirm('Start ' + NAME[b] + ' on REAL money?', ['Runs on the server with your real account until it hits TP / SL or you stop it.', 'Stake $' + Number(s.stake || 0.35).toFixed(2) + ' · TP $' + (+s.tp || 0) + ' · SL $' + (+s.sl || 0)]); if (!ok) return say('Not started'); }
-        say('Starting on the server…'); SRV.data = await srv('POST', '/api/anbots/start', { id: b, settings: s, confirm_real: real }); }
-      else if (act === 'stop') { say('Stopping on the server…'); SRV.data = await srv('POST', '/api/anbots/stop', { id: b }); }
-      else { SRV.data = await srv('POST', '/api/anbots/reset', { id: b }); const hb = $(b + 'Hist'); if (hb) delete hb.dataset.srvSig; }
-      srvRender(b);
-    } catch (e) { say('Server: ' + (e.message || e)); }
-  }
-  function initServer() {
-    SRV_IDS.forEach(b => { const panel = $(b + 'Panel'); if (!panel || panel.dataset.atsbSrv) return; panel.dataset.atsbSrv = '1';
-      const anchor = $(b + 'AccountMode'); if (!anchor) return;
-      anchor.insertAdjacentHTML('afterend', '<div class="rf-switch-row atsb-row atsb-srv"><span>Run on server <small id="' + b + 'SrvTag">' + (srvOn(b) ? 'connecting…' : 'off · runs in this app') + '</small></span><label class="rf-switch"><input type="checkbox" id="' + b + 'Srv"' + (srvOn(b) ? ' checked' : '') + '><span class="rf-slider"></span></label></div>');
-      if (!srvLinked()) { const cb = $(b + 'Srv'), tg = $(b + 'SrvTag'); cb.checked = false; cb.disabled = true; if (tg) tg.textContent = 'Requires server — unavailable in Browser Mode'; return; }
-      const am0 = anchor.textContent;
-      $(b + 'Srv').addEventListener('change', e => { const on = e.target.checked, x = SRV.data && SRV.data.bots && SRV.data.bots[b], go = $(b + 'Start');
-        if (on && go && go.disabled && !srvOn(b)) { e.target.checked = false; const ne = $(b + 'Note'); if (ne) ne.textContent = 'Stop the bot in this app first'; return; }
-        if (!on && x && (x.running || x.open)) { e.target.checked = true; const ne = $(b + 'Note'); if (ne) ne.textContent = 'Stop the server bot first (it keeps running)'; return; }
-        srvSet(b, on); const tag = $(b + 'SrvTag');
-        if (on) { if (tag) tag.textContent = 'connecting…'; srvPoll(true); }
-        else { if (tag) tag.textContent = 'off · runs in this app'; if (go) go.disabled = false; if ($(b + 'Stop')) $(b + 'Stop').disabled = true; anchor.textContent = am0; const hb = $(b + 'Hist'); if (hb) delete hb.dataset.srvSig; } });
-      panel.addEventListener('click', e => { if (!srvOn(b)) return; const t = e.target.closest('button'); if (!t) return;
-        const act = t.id === b + 'Start' ? 'start' : t.id === b + 'Stop' ? 'stop' : t.id === b + 'Reset' ? 'reset' : null; if (!act) return;
-        e.preventDefault(); e.stopImmediatePropagation(); srvAct(b, act); }, true);
-    });
-    srvPoll(true);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) srvPoll(true); });
-  }
   function boot() { css(); try { initLegacy(); } catch (e) { console.warn('atsbots', e); }
-    let n = 0; const t = setInterval(() => { n++; if (SRV_IDS.every(b => $(b + 'Panel')) || n > 40) { clearInterval(t); try { initServer(); } catch (e) { console.warn('atsbots server', e); } } }, 250); }
-  root.ATSBots = { revFrame, legacyRewrite, ctLabel, analyse, badge, TRK, CUR, srvSettings, srvPoll, SRV };
+    // v5.3.8: bots run in this browser only; the "Run on server" switches are removed.
+    try { localStorage.removeItem(LS + 'srv'); localStorage.removeItem(LS + 'srvEnd'); } catch (_) { }
+  }
+  root.ATSBots = { revFrame, legacyRewrite, ctLabel, analyse, badge, TRK, CUR };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })(typeof window !== 'undefined' ? window : globalThis);

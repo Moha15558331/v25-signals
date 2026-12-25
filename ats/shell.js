@@ -1,38 +1,12 @@
-/* Deriv Analyzer app shell (v4.19): ☰ → "Deriv ATS" opens the full ATS inside the same app
- * (kept alive in a layer, so Analyzer bots and ATS keep running while you switch). */
+/* Deriv Analyzer app shell (v5.3.8): browser-only Analyzer. The ATS side is removed. */
 // Sign-in gate: normally added by the service worker before any Analyzer code; first visit (no worker yet) loads it here.
 if (!window.__atsGate) { const g = document.createElement('script'); g.src = './gate.js?v=1'; document.head.appendChild(g); }
 (() => {
   const $ = id => document.getElementById(id);
   const menu = $('appMenu'); if (!menu) return;
-  const ai = menu.querySelector('.app-menu-item[data-view="ai"]');
-  const item = document.createElement('button'); item.type = 'button'; item.className = 'app-menu-item ats-item'; item.id = 'menuAts';
-  item.innerHTML = '<span>Deriv ATS</span><small>Auto trading</small>';
-  (ai || menu.querySelector('.app-menu-sep')).insertAdjacentElement(ai ? 'afterend' : 'beforebegin', item);
-  const layer = document.createElement('div'); layer.className = 'ats-layer'; layer.id = 'atsLayer'; layer.hidden = true;
-  layer.innerHTML = '<iframe id="atsFrame" title="Deriv ATS" allow="clipboard-write"></iframe>'; document.body.appendChild(layer);
-  const frame = $('atsFrame');
-  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)'; document.body.appendChild(probe);
-  const post = m => { try { frame.contentWindow.postMessage(m, location.origin); } catch (e) { } };
-  const insets = () => { const cs = getComputedStyle(probe); post({ type: 'ats:insets', top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 }); };
-  function closeMenu() { menu.classList.remove('open'); const bd = $('menuBackdrop'); if (bd) bd.classList.remove('open'); }
-  function openATS(go) {
-    if (!frame.getAttribute('src')) frame.src = './ats.html' + (go ? '?go=' + encodeURIComponent(go) : '');
-    else if (go) post({ type: 'go', go });
-    layer.hidden = false; document.body.classList.add('ats-open'); closeMenu();
-    menu.querySelectorAll('.app-menu-item').forEach(b => b.classList.toggle('active', b === item));
-    try { history.replaceState(null, '', location.pathname + '#ats'); } catch (e) { }
-  }
-  function closeATS() { if (layer.hidden) return; layer.hidden = true; document.body.classList.remove('ats-open'); item.classList.remove('active');
-    try { history.replaceState(null, '', location.pathname); } catch (e) { } }
-  item.addEventListener('click', () => openATS());
-  menu.querySelectorAll('.app-menu-item[data-view]').forEach(b => b.addEventListener('click', closeATS));
-  window.addEventListener('message', e => {
-    if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return; const d = e.data;
-    if (d.type === 'ats:ready') { insets(); post({ type: 'ats:theme', pref: Theme.pref() }); }
-    if (d.type === 'ats:menu') { if (typeof openMenu === 'function') openMenu(); else { menu.classList.add('open'); const bd = $('menuBackdrop'); if (bd) bd.classList.add('open'); } }
-    if (d.type === 'ats:theme' && d.pref && d.pref !== Theme.pref()) Theme.set(d.pref, true);
-  });
+  const post = () => { };
+  // Old links into the removed ATS side (#ats, ?ats=1, ?go=) just open the Analyzer.
+  try { const q = new URLSearchParams(location.search); if (q.get('go') || q.get('ats') || location.hash === '#ats') history.replaceState(null, '', location.pathname); } catch (e) { }
   /* Theme (v5.4): one setting for Analyzer + ATS, key 'ats.theme2' = auto | light | dark.
    * Auto follows the phone live (change event + re-check on resume, iOS PWAs miss events). */
   const Theme = (() => {
@@ -72,15 +46,10 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
     apply(true);
     return { pref, set };
   })();
-  window.addEventListener('resize', insets); window.addEventListener('orientationchange', () => setTimeout(insets, 300));
   // service worker (same script URL as ATS so they share one registration) + alert taps
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js?v=55', { scope: './', updateViaCache: 'none' }).catch(() => { });
-    navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'go') openATS(e.data.go); });
   }
-  const q = new URLSearchParams(location.search), go = q.get('go');
-  if (go || q.get('ats') || location.hash === '#ats') { try { history.replaceState(null, '', location.pathname); } catch (e) { } openATS(go || ''); }
-  window.DerivShell = { openATS, closeATS };
 })();
 
 /* Sim balance in the Analyzer (v5.4): the same per-user demo sim as the ATS (server /api/sim).
@@ -111,7 +80,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
     } else if (wasOn && typeof window.refreshDerivBalance === 'function') window.refreshDerivBalance(); // back to the Deriv demo balance
     wasOn = on;
   }
-  async function refresh() { if (get('ats.server.linked') !== '1' || !get('ats.server.key') || document.hidden) return; try { take(await api('GET', '/api/sim')); } catch (e) { } }
+  async function refresh() { return; } // the ATS server is removed: no sim sync
   const mo = new MutationObserver(() => { if (active()) paint(); });
   const watch = () => { ['walletPill', 'wBalance'].forEach(id => { const el = $(id); if (el && !el.__simW) { el.__simW = 1; mo.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] }); } }); };
 
@@ -120,6 +89,7 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
   const sent = new Set(); let queue = []; try { queue = JSON.parse(get('sim.q') || '[]') || []; } catch (e) { }
   const saveQ = () => { try { localStorage.setItem('sim.q', JSON.stringify(queue.slice(-200))); } catch (e) { } };
   async function flush() {
+    return; // the ATS server is removed
     while (queue.length && get('ats.server.linked') === '1' && get('ats.server.key')) {
       const t = queue[0]; try { take(await api('POST', '/api/sim/trade', t)); } catch (e) { if (/Bad trade/.test(e.message)) { queue.shift(); saveQ(); continue; } setTimeout(flush, 15000); return; }
       queue.shift(); saveQ();
@@ -256,13 +226,13 @@ if (!window.__atsGate) { const g = document.createElement('script'); g.src = './
 (() => { const t = document.createElement('script'); t.src = './technicals.js?v=2'; document.body.appendChild(t); })();
 
 // Deriv AI (v5.11.3): Gemini chat, alerts, local fallback — see ai.js
-if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=12'; document.body.appendChild(a); }
+if (!window.__atsAI) { const a = document.createElement('script'); a.src = './ai.js?v=13'; document.body.appendChild(a); }
 // Manual trade + Charts (v5.12.2) — see trade.js, charts.js
-(() => { const t = document.createElement('script'); t.src = './trade.js?v=7'; document.body.appendChild(t); })();
+(() => { const t = document.createElement('script'); t.src = './trade.js?v=8'; document.body.appendChild(t); })();
 // Bot Builder in the browser (v4.38.1): same editor as the ATS Builder, runs on the Analyzer wallet account — see local-builder.js
-if (!window.__anBuilder) { const b = document.createElement('script'); b.src = './local-builder.js?v=4.38.1'; document.body.appendChild(b); }
+if (!window.__anBuilder) { const b = document.createElement('script'); b.src = './local-builder.js?v=4.38.2'; document.body.appendChild(b); }
 // Deriv Bots (v4.39.6): the ATS server's bots in the browser + Reverse and Signals (All / Off / One market) on every bot — see atsbots.js
-if (!window.__atsBots) { const t = document.createElement('script'); t.src = './atsbots.js?v=2'; document.body.appendChild(t); }
+if (!window.__atsBots) { const t = document.createElement('script'); t.src = './atsbots.js?v=3'; document.body.appendChild(t); }
 
-// MT5 chart moved to the ATS MT5 details page (mt5.js + mt5chart.js). Drop any leftover Analyzer menu item.
-(() => { const i = document.getElementById('menuMt5Chart'); if (i) i.remove(); const v = document.getElementById('viewMt5Chart'); if (v) v.remove(); })();
+// MT5 (v5.3.8): MT5-style chart from the public Deriv feed, ☰ → MT5 — see mt5chart.js
+if (!window.__anMt5Chart) { const m = document.createElement('script'); m.src = './mt5chart.js?v=6'; document.body.appendChild(m); }

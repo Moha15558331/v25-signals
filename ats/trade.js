@@ -6,7 +6,7 @@
   if (window.__anTrade) return; window.__anTrade = 1;
   const $ = id => document.getElementById(id);
   const menu = $('appMenu'), anchor = $('viewAi') || $('viewBots'); if (!menu || !anchor) return;
-  const APP_ID = '34RU3QCnEXwrEcu4GdFMY', API = 'https://api.derivws.com';
+  const APP_ID = '35kQ1bJVZDGr9HMZh5IRz', API = 'https://api.derivws.com';
   const TYPES = {
     rf: { name: 'Rise/Fall', sides: [['CALL', 'Rise'], ['PUT', 'Fall']], units: { t: [1, 10], s: [15, 3600], m: [1, 1440] }, def: [5, 't'] },
     hl: { name: 'Higher/Lower', sides: [['HIGHER', 'Higher'], ['LOWER', 'Lower']], units: { t: [5, 10], s: [15, 3600], m: [1, 1440] }, def: [5, 't'], barrier: '+0.10' },

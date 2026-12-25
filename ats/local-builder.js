@@ -7,7 +7,7 @@
   if (window.__anBuilder) return; window.__anBuilder = 1;
   const $ = id => document.getElementById(id);
   const menu = $('appMenu'), anchor = $('viewAi') || $('viewBots'); if (!menu || !anchor) return;
-  const VER = '4.38.1', APP_ID = '34RU3QCnEXwrEcu4GdFMY', API = 'https://api.derivws.com', PUB_WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
+  const VER = '4.38.1', APP_ID = '35kQ1bJVZDGr9HMZh5IRz', API = 'https://api.derivws.com', PUB_WS = 'wss://api.derivws.com/trading/v1/options/ws/public';
   const NS = 'an.builder', K_BOTS = NS + '.bots', K_G = NS + '.guards', K_H = NS + '.hist', K_LIB = NS + '.lib', K_LOG = NS + '.log';
   const LIB_VER = 1, MAX_OWN = 40;
   const LIB = [['SMA Cross 9/21 Martingale', 'sma_cross_9_21_martingale'], ['EMA Cross 9/21 Martingale', 'ema_cross_9_21_martingale'], ['Bollinger Bands 9/21 Martingale', 'bollinger_bands_9_21_martingale'], ['MACD 12/26/9 Martingale', 'macd_martingale'], ['RSI 14 (80/20) Martingale', 'rsi_14_80_20_martingale'],

@@ -5,8 +5,9 @@
 (() => {
   if (window.__atsGate) return; window.__atsGate = 1;
   try { sessionStorage.removeItem('gate.back'); } catch (e) { }
-  // Deriv-App-ID sent with pat_ tokens (New Deriv API). Optional override saved on this device: localStorage 'deriv.app_id'.
-  window.derivAppId = function () { try { const v = (localStorage.getItem('deriv.app_id') || '').trim(); if (v) return v; } catch (e) { } return '34RU3QCnEXwrEcu4GdFMY'; };
+  // Deriv-App-ID sent with pat_ tokens (New Deriv API): Mohamed's app 35kQ1bJVZDGr9HMZh5IRz only. Any saved override is cleared.
+  try { localStorage.removeItem('deriv.app_id'); } catch (e) { }
+  window.derivAppId = function () { return '35kQ1bJVZDGr9HMZh5IRz'; };
   const HK = 'ats.local.hist.v1', MAX = 1500;
   const load = () => { try { const a = JSON.parse(localStorage.getItem(HK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   const seen = new Set(load().map(h => String(h.contract_id)));

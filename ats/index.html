@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ATS">
 <meta name="application-name" content="Deriv Analyzer">
-<meta name="app-version" content="5.3.4">
+<meta name="app-version" content="5.3.5">
 <title>Deriv Analyzer</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -1150,7 +1150,6 @@ body.ats-open .wallet-wrap{display:none !important}
 .adb-tgt input{width:100% !important;min-width:0}
 .adb-off{opacity:.45}
 </style>
-<style>.wallet-appid{margin-top:8px}.wallet-appid summary{font-size:12px;opacity:.75;cursor:pointer}.wallet-appid .wallet-token-input{margin-top:6px}</style>
 </head>
 <body class="theme-dark">
 
@@ -1171,10 +1170,6 @@ body.ats-open .wallet-wrap{display:none !important}
         <input type="password" id="wTokenInput" class="wallet-token-input" placeholder="Paste token here…" autocomplete="off" spellcheck="false">
         <button type="button" class="wallet-btn reset" id="wTokenConnectBtn">Connect with token</button>
         <p class="wallet-token-help">Get a token: <a href="https://home.deriv.com/dashboard/api-tokens" target="_blank" rel="noopener">home.deriv.com → API token</a> (enable Trade scope).</p>
-        <details class="wallet-appid" id="wAppIdBox"><summary>App ID (optional)</summary>
-          <input type="text" id="wAppIdInput" class="wallet-token-input" placeholder="Deriv App ID" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <p class="wallet-token-help">Only if Deriv rejects your token. Use the App ID of your PAT app from the Deriv dashboard.</p>
-        </details>
       </div>
       <div id="wAccountSection" style="display:none">
         <div class="wallet-switch">
@@ -2207,7 +2202,7 @@ body.ats-open .wallet-wrap{display:none !important}
 </div>
 
 <script>
-const APP_ID = "34GGk6VAHQWY2QDMsCKyZ";
+const APP_ID = "35kQ1bJVZDGr9HMZh5IRz";
 const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
 
 let ws = null;
@@ -5022,7 +5017,7 @@ function updateTechnicalsFromData() {
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
-        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "34RU3QCnEXwrEcu4GdFMY"),
+        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "35kQ1bJVZDGr9HMZh5IRz"),
         ...(opts.headers || {})
       }
     });
@@ -5648,7 +5643,7 @@ function updateTechnicalsFromData() {
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
-        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "34RU3QCnEXwrEcu4GdFMY"),
+        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "35kQ1bJVZDGr9HMZh5IRz"),
         ...(opts.headers || {})
       }
     });
@@ -6376,7 +6371,7 @@ function updateTechnicalsFromData() {
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
-        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "34RU3QCnEXwrEcu4GdFMY"),
+        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "35kQ1bJVZDGr9HMZh5IRz"),
         ...(opts.headers || {})
       }
     });
@@ -6843,7 +6838,7 @@ function updateTechnicalsFromData() {
 
 /* ===== Fixed Wallet Widget ===== */
 (function initWallet() {
-  const CLIENT_ID = "34RU3QCnEXwrEcu4GdFMY";
+  const CLIENT_ID = "35kQ1bJVZDGr9HMZh5IRz";
   const AUTH_URL = "https://auth.deriv.com/oauth2/auth";
   const TOKEN_URL = "https://auth.deriv.com/oauth2/token";
   const API_BASE = "https://api.derivws.com";
@@ -7019,7 +7014,7 @@ function updateTechnicalsFromData() {
       updatePill();
       showTokenUI(true);
       if (!wasPat) setSt("Deriv no longer accepts old-style API tokens. Create a token at home.deriv.com → API token (it starts with pat_).", "err");
-      else setSt("Deriv rejected this token" + (errMsg ? " (" + errMsg + ")" : "") + ". Check it was copied fully with Trade scope. If it is correct, add your Deriv App ID under App ID.", "err");
+      else setSt("Deriv rejected this token" + (errMsg ? " (" + errMsg + ")" : "") + ". Check it was copied fully with Trade scope. If it is correct, create a new token at home.deriv.com → API token.", "err");
       return;
     }
     if (!res.ok) { setSt("Reconnecting…"); scheduleRetry(); return; } // 429 / 5xx: temporary
@@ -7056,8 +7051,6 @@ function updateTechnicalsFromData() {
       setSt("Paste a token first", "err");
       return;
     }
-    const appIn = $("wAppIdInput");
-    if (appIn && $("wAppIdBox") && $("wAppIdBox").open) { const av = appIn.value.trim(); try { av ? localStorage.setItem("deriv.app_id", av) : localStorage.removeItem("deriv.app_id"); } catch (_) {} }
     accessToken = raw;
     localStorage.setItem("deriv_access_token", accessToken);
     setSt("Connecting…");
@@ -7495,7 +7488,7 @@ function updateTechnicalsFromData() {
       headers: {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
-        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "34RU3QCnEXwrEcu4GdFMY"),
+        "Deriv-App-ID": (window.derivAppId ? window.derivAppId() : "35kQ1bJVZDGr9HMZh5IRz"),
         ...(opts.headers || {})
       }
     });

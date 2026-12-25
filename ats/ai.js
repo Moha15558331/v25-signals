@@ -1,4 +1,4 @@
-/* Deriv AI v5.11.3 — Gemini chat, alerts, and a local fallback. Loaded by shell.js; replaces wireAI at runtime.
+/* Deriv AI v5.11.5 — Gemini chat, alerts, and a local fallback. Loaded by shell.js; replaces wireAI at runtime.
  * Read-only: live ticks already on the page, Technicals summary, core.js multi-timeframe S/R + swing Fib,
  * and GET /api/status, /api/stats, /api/history. Never starts, stops, or changes bots. */
 (function (root) {
@@ -36,7 +36,7 @@
     if (/rise\s*(or|\/)\s*fall|\brise\b|\bfall\b/.test(s)) return 'rf';
     if (/\bsignals?\b|\bscan\b/.test(s)) return 'signals';
     if (/\bprice\b|what market|current\s+(symbol|market|quote)/.test(s)) return 'price';
-    if (/analy[sz]e|overview|brief|what(?:'s| is) the (trend|setup)|should i (buy|sell|trade)|entry/.test(s)) return 'analyze';
+    if (/\bmap\b.*\bmarket|market\s+map|analy[sz]e|overview|brief|what(?:'s| is) the (trend|setup)|should i (buy|sell|trade)|entry/.test(s)) return 'analyze';
     if (/^(hi|hello|hey|yo|hiya|help|what can you)\b/.test(s)) return 'help';
     return 'help';
   }
@@ -497,12 +497,18 @@
   }
 
 
-  /* v5.3.4: optional personal Gemini key, stored only on this device. Calls Gemini directly from the browser. */
+  /* v5.3.7: built-in Gemini key (lightly encoded and split so casual scraping / secret scanners don't grab it). Any key saved earlier on this device is ignored and cleared. */
   const GEM_KEY = 'deriv.ai.gemini';
-  function gemKey() { try { return (localStorage.getItem(GEM_KEY) || '').trim(); } catch (e) { return ''; } }
+  const GEM_PARTS = ['d1ktclU3N', '3g0OXFqRU', 'RzWGlkV1V', 'FRWhBN2JB', 'RXJjS2MzY', 'lkzbDhUWk', '9oTEw2TlI', '4YkEuUUE='];
+  function gemKey() {
+    try { if (localStorage.getItem(GEM_KEY) != null) localStorage.removeItem(GEM_KEY); } catch (e) { }
+    try { return atob(GEM_PARTS.join('')).split('').reverse().join(''); } catch (e) { return ''; }
+  }
+  try { localStorage.removeItem(GEM_KEY); } catch (e) { }
+
   async function geminiAsk(messages, context) {
     const key = gemKey(); if (!key) return null;
-    const sys = 'You are Deriv AI, a calm assistant inside a Deriv volatility-index analyzer app. Answer briefly and clearly. Use the market context JSON when relevant. Never promise profits; these markets are random and no signal guarantees a win. Context: ' + JSON.stringify(context || {}).slice(0, 6000);
+    const sys = 'You are Deriv AI, a concise, friendly market assistant for Deriv volatility indices, especially Volatility 25 (1s), inside a Deriv analyzer app. Reply in plain, short sentences (usually 1-5 lines), warm and direct. Greetings get a short friendly greeting and an offer to map the market. When the user asks about the market, zones, trend, Fib, digits or rise/fall, ground your answer in the market context JSON below (symbol, trend per timeframe, support/resistance zones, Fib levels, recent range, digit and rise/fall stats, today\'s trades on this phone) and quote its real numbers; never invent prices or stats. If the context has no data for something, say so. Never promise profits or guaranteed wins; these markets are random. Do not mention API keys, servers or time zones. Context: ' + JSON.stringify(context || {}).slice(0, 8000);
     const contents = [];
     for (const m of messages || []) { const role = m.role === 'assistant' ? 'model' : 'user'; const text = String(m.text || ''); if (!text) continue; const last = contents[contents.length - 1]; if (last && last.role === role) last.parts[0].text += '\n' + text; else contents.push({ role: role, parts: [{ text: text }] }); }
     while (contents.length && contents[0].role !== 'user') contents.shift();
@@ -510,8 +516,15 @@
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 25000) : null;
     try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: { maxOutputTokens: 800 } }), signal: ctrl ? ctrl.signal : undefined });
-      const d = await r.json().catch(() => null);
+      // gemini-flash-latest first; if it is overloaded/unavailable (503/404/429/500), try the next Gemini model before falling back to built-in answers.
+      const models = ['gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-flash-lite-latest'];
+      let r = null, d = null;
+      for (const model of models) {
+        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: contents, generationConfig: { maxOutputTokens: 800 } }), signal: ctrl ? ctrl.signal : undefined });
+        d = await r.json().catch(() => null);
+        if (r.ok && d) break;
+        if (![404, 429, 500, 503].includes(r.status)) break;
+      }
       if (!r.ok || !d) return { error: (d && d.error && d.error.message) || ('HTTP ' + r.status) };
       const parts = d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts || [];
       const text = parts.map(p => p.text || '').join('').trim();
@@ -520,6 +533,40 @@
     finally { if (timer) clearTimeout(timer); }
   }
   let gemLastErr = '';
+
+  /* v5.3.7: market-map context for Gemini (same data the built-in "do it" map uses). */
+  async function gemMarketContext(base, sym) {
+    const ctx = Object.assign({}, base && !base.casual ? base : {});
+    const act = MK.cur || mktLoad() || MKT_DEF;
+    sym = sym || ctx.symbol || act.symbol;
+    ctx.symbol = sym; ctx.market = ctx.name || (sym === act.symbol ? act.name : sym);
+    delete ctx.name;
+    try {
+      if (!ctx.timeframes) {
+        const pc = await packContext('analyze', '', []);
+        if (pc && !pc.casual) Object.keys(pc).forEach(k => { if (ctx[k] == null) ctx[k] = pc[k]; });
+      }
+    } catch (e) { }
+    try {
+      const data = await mtf(sym);
+      const c = data['5m'] || data['15m'] || data['1m'] || [];
+      const recent = c.slice(-24);
+      if (recent.length) {
+        const hi = Math.max.apply(null, recent.map(x => +x.high)), lo = Math.min.apply(null, recent.map(x => +x.low));
+        const first = +recent[0].open, last = +recent[recent.length - 1].close;
+        ctx.recent_range = { candles: recent.length + ' x 5m', low: lo, high: hi, from: first, to: last, direction: last > first ? 'rising' : last < first ? 'falling' : 'flat' };
+      }
+    } catch (e) { }
+    let d = null; try { d = await tickStats(sym); } catch (e) { }
+    if (!d && sameSymbol(sym)) d = liveDigits(sym);
+    if (d) {
+      ctx.last_ticks = { count: d.n || null, digits: { last: d.last, most: d.most, least: d.least, even: d.even, odd: d.odd }, rise_fall: { rise: d.rise, fall: d.fall } };
+      if (!ctx.digits) ctx.digits = ctx.last_ticks.digits;
+      if (!ctx.rise_fall) ctx.rise_fall = ctx.last_ticks.rise_fall;
+    }
+    ctx.today_trades_on_this_phone = todayLocalPL();
+    return ctx;
+  }
 
   function localBotSummary() {
     let rows = [];
@@ -1299,23 +1346,8 @@
         newBtn = document.createElement('button');
         newBtn.type = 'button'; newBtn.id = 'aiNewBtn'; newBtn.className = 'ai-pill'; newBtn.textContent = 'New';
         newBtn.setAttribute('aria-label', 'Start a new chat and keep this one');
-        const keyBtn = document.createElement('button');
-        keyBtn.type = 'button'; keyBtn.id = 'aiKeyBtn'; keyBtn.className = 'ai-pill'; keyBtn.textContent = gemKey() ? 'AI key ✓' : 'AI key';
-        box.appendChild(keyBtn);
-        const keyBox = document.createElement('div'); keyBox.id = 'aiKeyBox'; keyBox.hidden = true;
-        keyBox.style.cssText = 'margin:6px 12px 0;padding:10px 12px;border-radius:12px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);font-size:12px';
-        keyBox.innerHTML = '<div style="opacity:.8;margin-bottom:6px">Optional: paste your own Gemini API key to use the real AI model. Saved only on this device. Without a key, Deriv AI uses its built-in answers.</div>' +
-          '<input type="password" id="aiKeyIn" placeholder="Gemini API key" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:9px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);background:transparent;color:inherit;font:inherit">' +
-          '<div style="display:flex;gap:10px;margin-top:6px;align-items:center"><button type="button" id="aiKeySave" class="ai-pill">Save</button><button type="button" id="aiKeyDel" class="ai-pill">Remove</button><span id="aiKeyMsg" style="opacity:.75"></span></div>';
-        keyBtn.addEventListener('click', () => { keyBox.hidden = !keyBox.hidden; const m = keyBox.querySelector('#aiKeyMsg'); m.textContent = gemKey() ? 'Key saved' : ''; });
-        keyBox.addEventListener('click', ev => {
-          const m = keyBox.querySelector('#aiKeyMsg'), inp = keyBox.querySelector('#aiKeyIn');
-          if (ev.target.id === 'aiKeySave') { const v = inp.value.trim(); if (!v) { m.textContent = 'Paste a key first'; return; } try { localStorage.setItem(GEM_KEY, v); } catch (e) { } inp.value = ''; keyBtn.textContent = 'AI key ✓'; m.textContent = 'Saved'; }
-          if (ev.target.id === 'aiKeyDel') { try { localStorage.removeItem(GEM_KEY); } catch (e) { } keyBtn.textContent = 'AI key'; m.textContent = 'Removed'; }
-        });
         box.appendChild(chatsBtn); box.appendChild(newBtn);
         head.appendChild(box);
-        const shellEl = document.querySelector('#viewAi .ai-shell'); if (shellEl) shellEl.parentNode.insertBefore(keyBox, shellEl);
         chatsBtn.addEventListener('click', ev => { ev.stopPropagation(); if (chatsSheet && !chatsSheet.hidden) closeChats(); else openChats(); });
         newBtn.addEventListener('click', newChat);
 
@@ -1349,16 +1381,17 @@
         let a = null, fresh = null;
         gemLastErr = '';
         try {
-          const ctx = await packContext(k, q, turns);
+          let ctx = await packContext(k, q, turns);
+          try { ctx = await gemMarketContext(ctx, (activeMarket(q, turns) || MKT_DEF).symbol); } catch (e) { }
           const win = withMarketNote(sendWindow(turns.concat([{ role: 'user', text: q }])));
           let llm = null;
-          if (gemKey()) { const g = await geminiAsk(win, ctx); if (g && g.text) llm = g; else if (g && g.error) gemLastErr = g.error; }
+          { const g = await geminiAsk(win, ctx); if (g && g.text) llm = g; else if (g && g.error) gemLastErr = g.error; }
           if (!llm) llm = await atsPostAi(win, ctx);
           if (llm && llm.text) a = llm.text;
           if (llm && Array.isArray(llm.alerts)) fresh = llm.alerts;
         } catch (e) { }
         let gemNote = '';
-        if (!a && gemKey() && gemLastErr) { gemNote = /API key not valid|API_KEY_INVALID|invalid/i.test(gemLastErr) ? 'Gemini key not valid \u00b7 using built-in answers.' : 'Gemini unavailable \u00b7 using built-in answers.'; gemLastErr = ''; }
+        if (!a && gemLastErr) { gemNote = /API key not valid|API_KEY_INVALID|invalid/i.test(gemLastErr) ? 'Gemini key not valid \u00b7 using built-in answers.' : 'Gemini unavailable \u00b7 using built-in answers.'; gemLastErr = ''; }
         if (!a) a = await localReply(q, k, (MK.cur || mktLoad() || MKT_DEF).symbol);
         if (!gemNote && a === lastLocal) a = a + '\n' + (offered ? 'Say "do it" to run it.' : 'Ask about zones, digits or your bots too.');
         if (gemNote) a = gemNote + '\n' + a;

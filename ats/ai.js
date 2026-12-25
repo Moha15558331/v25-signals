@@ -392,7 +392,9 @@
     '#viewAi .ai-row .ai-bubble{max-width:100%}' +
     'body.theme-light #viewAi .ai-orb{--eye:#0a1018;--eye-line:rgba(255,255,255,.4);background:linear-gradient(165deg,color-mix(in srgb,var(--red,#e11d48) 24%,var(--bg2,#fff)) 0%,color-mix(in srgb,var(--red,#e11d48) 10%,var(--bg4,#e8edf5)) 72%,color-mix(in srgb,var(--text,#121826) 10%,var(--bg4,#e8edf5)) 100%)}' +
     '#viewAi .ai-shell{position:relative}' +
-    '#viewAi .ai-chips{display:none!important}' +
+    '#viewAi .ai-chips{flex:0 0 auto;display:flex;gap:6px;overflow-x:auto;padding:6px 10px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}' +
+    '#viewAi .ai-chips::-webkit-scrollbar{display:none}' +
+    '#viewAi .ai-chip{flex:0 0 auto;white-space:nowrap;height:auto;min-height:28px}' +
     '#viewAi .ai-chip{appearance:none;padding:6px 9px;border-radius:999px;border:1px solid var(--line2,#2a3a50);background:var(--bg3,#0c111b);color:var(--text2,#c5d0e0);font:600 11.5px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease}' +
     '#viewAi .ai-chip:hover{transform:translateY(-1px);border-color:color-mix(in srgb,#ff3b5c 45%,var(--line2,#2a3a50));box-shadow:0 4px 12px rgba(255,59,92,.12)}' +
     '#viewAi .ai-chip:active{transform:scale(.96)}' +
@@ -527,6 +529,89 @@
     const w = rows.filter(h => +h.profit >= 0).length, p = rows.reduce((a, h) => a + (+h.profit || 0), 0);
     const last = rows[rows.length - 1];
     return rows.length + ' trades saved on this device · ' + w + ' won · ' + (rows.length - w) + ' lost · P/L ' + (p >= 0 ? '+' : '−') + '$' + Math.abs(p).toFixed(2) + '.\nLast: ' + (last.contract_type || 'trade') + ' ' + (+last.profit >= 0 ? '+' : '−') + '$' + Math.abs(+last.profit).toFixed(2) + '.';
+  }
+
+  /* v5.3.6: conversational local fallback (no Gemini key). */
+  let lastLocal = '', offered = false, greetN = 0;
+  const GREET_RE = /^(hey+|hi+|hello+|helo|yo|hiya|salaam|salam|good\s*(morning|afternoon|evening)|what'?s up|whats up|sup|how are you|how'?s it going)(\s+(there|ai|deriv|bot))?[\s!.,?]*$/i;
+  const YES_RE = /^(ok(ay)?|k|kk|yes+|yep|yeah|yea|sure|go|go ahead|do it|alright|all right|alright do it|ok do it|okay do it|yes do it|please|please do|yes please|start|show me|lets go|let's go|continue|proceed|ik|fine|cool)[\s!.,]*$/i;
+  const THANKS_RE = /^(thanks|thank you|thx|ty|nice|great|good)[\s!.,]*$/i;
+  const NO_RE = /^(no|nope|not now|later|stop|cancel)[\s!.,]*$/i;
+  function greetReply() {
+    const g = ['Hey! Want me to map the current market for you?', 'Hi! Shall I run a quick market map of the current symbol?', 'Hello! I can map the market, the zones and today\'s bot results. Want me to do it?', 'Hey there! Say "do it" and I\'ll map the market now.'];
+    let t = g[greetN % g.length]; greetN++;
+    if (t === lastLocal) { t = g[greetN % g.length]; greetN++; }
+    offered = true; return t;
+  }
+  function pick(list) { for (const t of list) if (t !== lastLocal) return t; return list[0] + ' '; }
+  function tickStats(sym) {
+    return new Promise(resolve => {
+      let done = false, ws;
+      const fin = v => { if (done) return; done = true; try { ws && ws.close(); } catch (e) { } resolve(v); };
+      try { ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public'); } catch (e) { return resolve(null); }
+      setTimeout(() => fin(null), 8000);
+      ws.onerror = () => fin(null);
+      ws.onopen = () => ws.send(JSON.stringify({ ticks_history: sym, count: 1000, end: 'latest', style: 'ticks' }));
+      ws.onmessage = ev => {
+        let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.error || !m.history || !Array.isArray(m.history.prices)) return fin(null);
+        const raw = m.history.prices.map(String);
+        const dec = Math.max.apply(null, raw.map(x => (x.split('.')[1] || '').length));
+        const p = raw.map(Number);
+        const cnt = new Array(10).fill(0); let even = 0, rise = 0, fall = 0;
+        p.forEach((v, i) => { const dg = +v.toFixed(dec).slice(-1); cnt[dg]++; if (dg % 2 === 0) even++; if (i) { if (p[i] > p[i - 1]) rise++; else if (p[i] < p[i - 1]) fall++; } });
+        const n = p.length; if (n < 2) return fin(null);
+        let most = 0, least = 0; for (let i = 1; i < 10; i++) { if (cnt[i] > cnt[most]) most = i; if (cnt[i] < cnt[least]) least = i; }
+        const pct = x => Math.round(x * 100 / n) + '%';
+        const moves = rise + fall || 1;
+        fin({ n, last: String(+p[n - 1].toFixed(dec).slice(-1)), most: most + ' (' + pct(cnt[most]) + ')', least: least + ' (' + pct(cnt[least]) + ')',
+          even: pct(even), odd: pct(n - even), rise: Math.round(rise * 100 / moves) + '%', fall: Math.round(fall * 100 / moves) + '%' });
+      };
+    });
+  }
+  async function marketMap(symbol) {
+    const sym = symbol || (MK.cur || mktLoad() || MKT_DEF).symbol;
+    let base = '';
+    try { base = await answer('analyze', sym); } catch (e) { base = ''; }
+    const lines = [];
+    if (base) lines.push(base);
+    try {
+      const data = await mtf(sym);
+      const c = data['5m'] || data['15m'] || data['1m'] || [];
+      const recent = c.slice(-24);
+      if (recent.length) {
+        const hi = Math.max.apply(null, recent.map(x => +x.high)), lo = Math.min.apply(null, recent.map(x => +x.low));
+        const first = +recent[0].open, last = +recent[recent.length - 1].close;
+        const dir = last > first ? 'rising' : last < first ? 'falling' : 'flat';
+        lines.push('Recent range (' + recent.length + ' \u00d7 5m candles): ' + px(lo) + ' \u2013 ' + px(hi) + ' \u00b7 ' + dir + ' from ' + px(first) + ' to ' + px(last) + '.');
+      }
+    } catch (e) { }
+    let d = null; try { d = await tickStats(sym); } catch (e) { }
+    if (!d && sameSymbol(sym)) d = liveDigits(sym);
+    if (d) { const dl = [digitsLine(d), rfLine(d)].filter(Boolean).join('\n'); if (dl) lines.push('Last ' + (d.n ? d.n + ' ' : '') + 'ticks:\n' + dl); }
+    lines.push('Today\'s trades on this phone: ' + todayLocalPL());
+    if (lines.length <= 1) lines.unshift('Couldn\'t load the market data just now. Try again in a moment.');
+    offered = false;
+    return lines.filter(Boolean).join('\n\n');
+  }
+  function todayLocalPL() {
+    let rows = []; try { rows = JSON.parse(localStorage.getItem('ats.local.hist.v1') || '[]') || []; } catch (e) { }
+    const k = t => { const d = new Date(t * 1000); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+    const today = k(Date.now() / 1000);
+    const r = rows.filter(h => h && h.profit != null && k(+h.t || 0) === today);
+    if (!r.length) return 'no trades saved yet today.';
+    const w = r.filter(h => +h.profit >= 0).length, p = r.reduce((a, h) => a + (+h.profit || 0), 0);
+    return r.length + ' trades \u00b7 ' + w + ' won \u00b7 ' + (r.length - w) + ' lost \u00b7 P/L ' + money(p, true) + '.';
+  }
+  async function localReply(q, k, sym) {
+    const s = String(q || '').trim();
+    if (GREET_RE.test(s)) return greetReply();
+    if (YES_RE.test(s)) return marketMap(sym);
+    if (THANKS_RE.test(s)) { offered = false; return pick(['You\'re welcome! Ask me to map the market or check the zones anytime.', 'Anytime! Want another market map?']); }
+    if (NO_RE.test(s)) { offered = false; return pick(['No problem. I\'m here when you want a market map.', 'Okay, I\'ll wait. Just say "do it" when you\'re ready.']); }
+    if (k && k !== 'help') { offered = false; const a = await answer(k, sym); return a === lastLocal ? a + '\nWant me to check the zones too?' : a; }
+    offered = true;
+    return pick(['I didn\'t quite catch that. Want me to map the current market? Say "do it".', 'Not sure what you mean. I can map the market, show the zones, or check today\'s bot results.', 'Try "analyse", "zones", "digits" or "how are my bots doing", or say "do it" for a market map.']);
   }
   function atsKey() { try { return localStorage.getItem('ats.server.linked') === '1' ? (localStorage.getItem('ats.server.key') || '') : ''; } catch (e) { return ''; } }
   function atsBase() { try { return (localStorage.getItem('ats.server.url') || 'https://ats.2-29-170-227.sslip.io').replace(/\/+$/, ''); } catch (e) { return 'https://ats.2-29-170-227.sslip.io'; } }
@@ -800,8 +885,14 @@
     send.parentNode.replaceChild(send2, send);
     input.parentNode.replaceChild(input2, input);
 
-    const staleChips = document.getElementById('aiChips');
-    if (staleChips) staleChips.remove();
+    let chipsRow = document.getElementById('aiChips');
+    if (!chipsRow) { chipsRow = document.createElement('div'); chipsRow.id = 'aiChips'; }
+    chipsRow.className = 'ai-chips'; chipsRow.innerHTML = '';
+    [['Map market', 'analyse'], ['Zones', 'where are the zones'], ['Digits', 'digits'], ['Rise/Fall', 'rise or fall'], ['My bots', 'how are my bots doing']].forEach(([label, q]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ai-chip'; b.textContent = label;
+      b.addEventListener('click', () => ask(q)); chipsRow.appendChild(b);
+    });
+    const inRow = input2.parentNode; inRow.parentNode.insertBefore(chipsRow, inRow);
 
     function reduceMotion() {
       try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
@@ -1256,6 +1347,7 @@
       const pending = addTyping();
       try {
         let a = null, fresh = null;
+        gemLastErr = '';
         try {
           const ctx = await packContext(k, q, turns);
           const win = withMarketNote(sendWindow(turns.concat([{ role: 'user', text: q }])));
@@ -1265,7 +1357,12 @@
           if (llm && llm.text) a = llm.text;
           if (llm && Array.isArray(llm.alerts)) fresh = llm.alerts;
         } catch (e) { }
-        if (!a) a = await answer(k, (MK.cur || mktLoad() || MKT_DEF).symbol);
+        let gemNote = '';
+        if (!a && gemKey() && gemLastErr) { gemNote = /API key not valid|API_KEY_INVALID|invalid/i.test(gemLastErr) ? 'Gemini key not valid \u00b7 using built-in answers.' : 'Gemini unavailable \u00b7 using built-in answers.'; gemLastErr = ''; }
+        if (!a) a = await localReply(q, k, (MK.cur || mktLoad() || MKT_DEF).symbol);
+        if (!gemNote && a === lastLocal) a = a + '\n' + (offered ? 'Say "do it" to run it.' : 'Ask about zones, digits or your bots too.');
+        if (gemNote) a = gemNote + '\n' + a;
+        lastLocal = a;
         pending.classList.remove('pending');
         pending.innerHTML = '';
         setThinking(false);
